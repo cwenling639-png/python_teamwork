@@ -1,0 +1,160 @@
+// 可选真实浏览器验收。安装 playwright 后：node tests/browser_smoke.cjs
+const {
+  chromium
+} = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+(async () => {
+  const browser = await chromium.launch({
+    channel: 'msedge',
+    headless: true
+  });
+  const page = await browser.newPage({
+    viewport: {
+      width: 1280,
+      height: 1000
+    },
+    reducedMotion: 'reduce'
+  });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(process.env.TEST_URL || 'http://127.0.0.1:8501');
+    await page.getByText('兴趣探索', {
+      exact: true
+    }).click();
+    const f = page.frameLocator('iframe[title="game.startrack_games"]');
+    await f.locator('#start').waitFor();
+    fs.mkdirSync('test-results', {
+      recursive: true
+    });
+    await page.screenshot({
+      path: 'test-results/01-games.png',
+      fullPage: true
+    });
+    await f.locator('#start').click();
+    await f.locator('.sticker').first().waitFor();
+    assert.equal(await f.locator('.sticker').count(), 54);
+    await page.screenshot({
+      path: 'test-results/02-cube.png',
+      fullPage: true
+    });
+    // 手动转中层后，用三级提示还原本局所有操作。
+    await f.locator('#layer').selectOption('0');
+    await f.locator('[data-turn="1"]').click();
+    for (let i = 0; i < 30 && await f.locator('#hint').count(); i++) await f.locator('#hint').click();
+    await f.getByRole('heading', {
+      name: '完成这一站啦'
+    }).waitFor();
+    // 三种配对：故意错配，然后混合点击与拖放完成。
+    for (const game of ['color', 'shape', 'tidy']) {
+      await f.locator(`[data-game="${game}"]`).click();
+      await f.locator('#start').click();
+      await f.locator('[data-item="0"]').click();
+      await f.locator('[data-target="1"]').click();
+      await f.getByText('还没有匹配上。看看名称或形状，再试一次。', {
+        exact: true
+      }).waitFor();
+      for (let id = 0; id < 3; id++) {
+        if (game === 'tidy') await f.locator(`[data-item="${id}"]`).dragTo(f.locator(`[data-target="${id}"]`));
+        else {
+          await f.locator(`[data-item="${id}"]`).click();
+          await f.locator(`[data-target="${id}"]`).click();
+        }
+      }
+      await f.getByRole('heading', {
+        name: '完成这一站啦'
+      }).waitFor();
+    }
+    // 记忆翻牌用真实 UI 收集图案；检查错配后盖回及完成判定。
+    await f.locator('[data-game="memory"]').click();
+    await f.locator('#start').click();
+    const icons = [];
+    for (let i = 0; i < 6; i += 2) {
+      await f.locator(`[data-card="${i}"]`).click();
+      icons[i] = await f.locator(`[data-card="${i}"]`).innerText();
+      await f.locator(`[data-card="${i+1}"]`).click();
+      if (await f.getByRole('heading', {
+          name: '完成这一站啦'
+        }).count()) break;
+      icons[i + 1] = await f.locator(`[data-card="${i+1}"]`).innerText();
+      if (await f.locator('#cover').count()) await f.locator('#cover').click();
+    }
+    for (const icon of new Set(icons)) {
+      const indices = icons.map((v, i) => v === icon ? i : -1).filter(i => i >= 0);
+      for (const id of indices) {
+        const card = f.locator(`[data-card="${id}"]`);
+        if (await card.count() && !await card.isDisabled()) await card.click();
+      }
+    }
+    await f.getByRole('heading', {
+      name: '完成这一站啦'
+    }).waitFor();
+    // 暂停时计时稳定；切主导航必须结束且不能被旧组件消息复活。
+    await f.locator('[data-game="color"]').click();
+    await f.locator('#start').click();
+    await f.locator('#pause').click();
+    await f.getByRole('heading', {
+      name: '休息一下，没关系'
+    }).waitFor();
+    await f.locator('#resume').click();
+    await page.getByText('首页', {
+      exact: true
+    }).click();
+    await page.getByText('选择左侧导航栏，进入你想体验的功能。', {
+      exact: true
+    }).waitFor();
+    await page.getByText('兴趣探索', {
+      exact: true
+    }).click();
+    await f.getByRole('heading', {
+      name: '这一局已经结束'
+    }).waitFor();
+    await page.getByText('📋 查看与导出游戏记录', {
+      exact: true
+    }).click();
+    await page.getByRole('button', {
+      name: '下载游戏记录 CSV'
+    }).waitFor();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', {
+      name: '下载游戏记录 CSV'
+    }).click();
+    const download = await downloadPromise;
+    await download.saveAs('test-results/records.csv');
+    assert(fs.readFileSync('test-results/records.csv', 'utf8').includes('已完成'));
+    await page.screenshot({
+      path: 'test-results/03-records.png',
+      fullPage: true
+    });
+    // 手机窄屏没有横向溢出。
+    await page.setViewportSize({
+      width: 390,
+      height: 844
+    });
+    await f.locator('[data-game="cube"]').click();
+    await f.locator('#start').click();
+    const overflow = await f.locator('body').evaluate(el => el.scrollWidth > window.innerWidth + 1);
+    assert(!overflow);
+    await page.screenshot({
+      path: 'test-results/04-mobile.png',
+      fullPage: true
+    });
+    await f.locator('#exit').click();
+    assert.deepEqual(errors, []);
+    console.log('PASS: cube solve, all four games, wrong matches, drag/drop, pause, navigation exit, CSV, mobile layout; no page errors.');
+  } catch (error) {
+    await page.screenshot({
+      path: 'test-results/failure.png',
+      fullPage: true
+    });
+    console.log(await page.locator('body').innerText());
+    console.log('Frames:', page.frames().map(f => f.url()));
+    throw error;
+  } finally {
+    await browser.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});
