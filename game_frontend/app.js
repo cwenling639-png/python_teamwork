@@ -1,6 +1,7 @@
 /* 沈研：Streamlit 自定义组件。所有图形和规则本地加载，无 CDN 或 API 密钥。 */
 'use strict';
 const E = window.GameEngine;
+const T = window.CubeTutor;
 const GAMES = {
   cube: ['🧊', '魔方探索', '转动 · 空间'],
   color: ['🎨', '颜色分类', '观察 · 颜色'],
@@ -22,11 +23,15 @@ let state = null,
   lastTick = Date.now(),
   message = '',
   hintIds = [],
-  axis = 0,
-  layer = 1,
   viewX = -24,
   viewY = -32,
   busy = false;
+let viewBasis = null,
+  formulaPlaying = false,
+  stopFormula = false,
+  planning = false;
+let acknowledgedRevision = 0;
+let cancelCubeGesture = () => {};
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({
   '&': '&amp;',
@@ -93,6 +98,7 @@ function end(status, reason = '') {
 
 function selectGame(id) {
   if (busy) return;
+  stopFormula = true;
   if (state.current && ['playing', 'paused'].includes(state.current.status)) end('exited', '切换游戏');
   archive();
   state.current = null;
@@ -125,6 +131,8 @@ function start() {
     total: selected === 'cube' ? 1 : count
   };
   const r = state.current;
+  stopFormula = true;
+  viewBasis = null;
   r.board = selected === 'cube' ? E.scramble([2, 4, 8][level]) : selected === 'memory' ? E.memory(count) : E.matching(selected, count);
   lastTick = Date.now();
   message = '';
@@ -143,32 +151,144 @@ function resetHint() {
   state.current.hint_level = 0;
 }
 
-function moveText(m) {
-  return `${['左右轴','上下轴','前后轴'][m.axis]} · ${[['左层','中层','右层'],['下层','中层','上层'],['后层','中层','前层']][m.axis][m.layer+1]} · ${m.dir>0?'+90°':'−90°'}`;
+function nextMove() {
+  const t = state.current?.tutor;
+  return t?.plan[t.index]?.moves[t.step] || null;
 }
 
-function nextMove() {
-  const h = state.current.board.history;
-  return h.length ? E.inverse(h[h.length - 1]) : null;
+function showCubeHint() {
+  const r = state.current,
+    move = nextMove();
+  if (!move) {
+    hintIds = [];
+    return;
+  }
+  hintIds = r.board.board.filter(s => s.p[move.axis] === move.layer).map(s => s.id);
 }
-async function turn(move, assisted = false) {
-  if (!active() || busy) return;
+
+function viewTransform() {
+  const signs = [1, -1, 1];
+  const matrix = viewBasis ? ` matrix3d(${[0,1,2,3].flatMap(col=>[0,1,2,3].map(row=>row===3||col===3?(row===col?1:0):viewBasis[row][col]*signs[row]*signs[col])).join(',')})` : '';
+  return `rotateX(${viewX}deg) rotateY(${viewY}deg)${matrix}`;
+}
+
+function teachingView() {
+  const t = state.current?.tutor,
+    op = t?.plan[t.index];
+  viewBasis = op ? T.holdingBasis(op) : T.frame(state.current.board.board);
+  viewX = -24;
+  viewY = -32;
+}
+
+async function formulaHint() {
+  if (!active() || busy || planning || formulaPlaying) return;
+  const r = state.current;
+  r.hints++;
+  planning = true;
+  message = '正在观察当前色块，准备这一组层先法提示…';
+  render();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  try {
+    if (!active() || state.current !== r) return;
+    let t = r.tutor;
+    if (!t) t = r.tutor = {
+      plan: T.plan(r.board.board),
+      index: 0,
+      step: 0,
+      before: r.board.board
+    };
+    else if (t.step === t.plan[t.index]?.moves.length) {
+      t.index++;
+      t.step = 0;
+      t.before = r.board.board;
+    }
+    if (!t.plan[t.index]) {
+      delete r.tutor;
+      message = '当前魔方已复原。';
+      return;
+    }
+    r.hint_level = 1;
+    showCubeHint();
+    message = '这一组的拿法和图解已经准备好。可以自己转，也可以演示整个公式。';
+  } catch (error) {
+    delete r.tutor;
+    message = error.message;
+  } finally {
+    planning = false;
+    publish();
+    render();
+  }
+}
+
+async function demoFormula() {
+  if (!active() || busy || planning || formulaPlaying || !nextMove()) return;
+  const r = state.current,
+    t = r.tutor;
+  r.hints++;
+  formulaPlaying = true;
+  stopFormula = false;
+  teachingView();
+  render();
+  document.querySelector('.cube-stage')?.scrollIntoView({
+    block: 'center'
+  });
+  try {
+    while (!stopFormula && state.current === r && active() && r.tutor === t && nextMove()) {
+      await turn(nextMove(), true);
+      if (!nextMove()) break;
+      await new Promise(resolve => setTimeout(resolve, 650));
+    }
+  } finally {
+    formulaPlaying = false;
+    if (state.current === r && active()) {
+      message = nextMove() ? '演示已停下，可以继续这组公式或自己转。' : '这组完成了。观察一下魔方，再点“提示一个公式”。';
+      publish();
+      render();
+    }
+  }
+}
+
+function hintOverlay(r) {
+  if (r.hint_level < 1) return '';
+  const guide = E.hintGuide(r.board.board, nextMove(), viewX, viewY, viewBasis);
+  if (!guide) return '';
+  const [x, y] = guide.point, [dx, dy] = guide.direction;
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+  return `<div class="hint-swipe" data-guide-sticker="${guide.id}" style="left:calc(50% + ${x}px);top:calc(50% + ${y}px);transform:translate(-20px,-20px) rotate(${angle}deg)"><svg viewBox="0 0 100 40" aria-hidden="true"><path d="M20 20 H83 M68 7 L83 20 L68 33" fill="none" stroke="white" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 20 H83 M68 7 L83 20 L68 33" fill="none" stroke="#183e47" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="20" r="10" fill="#fff2a7" stroke="#183e47" stroke-width="4"/></svg></div>`;
+}
+
+function sliceGroup(move) {
+  const cube = document.querySelector('.cube');
+  const group = document.createElement('div');
+  group.className = 'turn-layer';
+  cube.append(group);
+  state.current.board.board.filter(s => s.p[move.axis] === move.layer).forEach(s => {
+    const el = document.getElementById(`sticker-${s.id}`);
+    if (el) group.append(el);
+  });
+  return group;
+}
+
+function sliceTransform(axis, degrees) {
+  return `rotate${['X','Y','Z'][axis]}(${degrees * (axis === 1 ? 1 : -1)}deg)`;
+}
+
+async function turn(move, assisted = false, preview = null) {
+  if (!active() || busy || !move) return;
   busy = true;
   const r = state.current;
+  const expected = nextMove(),
+    t = r.tutor;
+  const follows = expected && ['axis', 'layer', 'dir'].every(k => expected[k] === move[k]);
+  const overlay = document.querySelector('.cube-hint-overlay');
+  if (overlay) overlay.hidden = true;
   tick();
-  const cube = document.querySelector('.cube'),
-    group = document.createElement('div');
-  group.className = 'turn-layer';
-  if (cube) {
-    cube.append(group);
-    r.board.board.filter(s => s.p[move.axis] === move.layer).forEach(s => {
-      const el = document.getElementById(`sticker-${s.id}`);
-      if (el) group.append(el);
-    });
+  const group = preview || sliceGroup(move);
+  if (group) {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       group.style.transition = 'transform 240ms ease';
       group.getBoundingClientRect();
-      group.style.transform = `rotate${['X','Y','Z'][move.axis]}(${move.dir*(move.axis===1?90:-90)}deg)`;
+      group.style.transform = sliceTransform(move.axis, move.dir * 90);
       await new Promise(resolve => setTimeout(resolve, 250));
     }
   }
@@ -177,10 +297,19 @@ async function turn(move, assisted = false) {
   r.moves++;
   if (assisted) r.assisted_steps++;
   resetHint();
-  message = assisted ? '已经演示一步。下一步可以自己试试。' : '已转动一层。';
+  if (t && follows) t.step++;
+  else if (t) {
+    delete r.tutor;
+    stopFormula = true;
+  }
+  message = t && !follows ? '已按你的方向转动。你换了一种转法，下次提示会从当前状态重新安排。' : '已转动一层。';
   if (E.solved(r.board.board)) {
     r.progress = 1;
     complete();
+  } else if (follows) {
+    r.hint_level = 1;
+    showCubeHint();
+    message = nextMove() ? '这一步完成了，图解已标出下一步。' : '这组公式完成了。先观察一下，再点“提示一个公式”。';
   }
   busy = false;
   publish();
@@ -196,7 +325,7 @@ function doMatch(item, target, assisted = false) {
   if (assisted) r.assisted_steps++;
   if (result === 'wrong') {
     r.mistakes++;
-    message = '还没有匹配上。看看名称或形状，再试一次。';
+    message = '没关系，换一个位置试试。';
   } else {
     resetHint();
     r.progress = r.board.matched.length;
@@ -229,20 +358,13 @@ function doFlip(index) {
 function hint() {
   if (!active() || busy) return;
   const r = state.current;
+  if (r.game === 'cube') {
+    formulaHint();
+    return;
+  }
   r.hints++;
   r.hint_level = Math.min(3, r.hint_level + 1);
-  if (r.game === 'cube') {
-    const m = nextMove();
-    if (!m) return;
-    axis = m.axis;
-    layer = m.layer;
-    hintIds = r.board.board.filter(s => s.p[m.axis] === m.layer).map(s => s.id);
-    message = r.hint_level === 1 ? '金色边框标出了下一步要转的层。' : `下一步：${moveText(m)}。可以按旁边相同方向的按钮。`;
-    if (r.hint_level === 3) {
-      turn(m, true);
-      return;
-    }
-  } else if (r.game === 'memory') {
+  if (r.game === 'memory') {
     const b = r.board,
       first = b.cards.findIndex((_, i) => !b.matched.includes(i));
     const pair = b.cards.findIndex((v, i) => i !== first && !b.matched.includes(i) && v.pair === b.cards[first].pair);
@@ -273,17 +395,45 @@ function hint() {
 }
 
 function cubeHTML(r) {
+  const tutor = r.tutor,
+    op = tutor?.plan[tutor.index];
+  const controls = `<div class="cube-controls"><p>${op?`<strong>${T.STAGES[op.stage].title}</strong> · 已转 ${tutor.step} / ${op.moves.length} 步<br><code>${esc(op.formula)}</code>`:'想学下一步时，点下面的提示。'}</p><div class="actions"><button id="hint" ${planning||formulaPlaying?'disabled':''}>${planning?'正在准备…':'💡 提示一个公式'}</button>${op?`<button id="demo-formula" class="primary" ${formulaPlaying||!nextMove()?'disabled':''}>${tutor.step?'继续演示这组':'演示整个公式'}</button><button id="demo-step" ${formulaPlaying||!nextMove()?'disabled':''}>只演示下一步</button><button id="stop-demo" ${formulaPlaying?'':'hidden'}>停止演示</button>`:''}</div></div>`;
+  const suggested = r.hint_level >= 1 ? nextMove() : null;
   const stickers = r.board.board.map(s => {
     const [x, y, z] = s.p, [nx, ny, nz] = s.n;
     let rot = nx ? `rotateY(${nx*90}deg)` : ny ? `rotateX(${ny*90}deg)` : nz === -1 ? 'rotateY(180deg)' : '';
-    return `<div id="sticker-${s.id}" class="sticker ${hintIds.includes(s.id)?'layer-hint':''}" style="background:${E.COLORS[s.face]};transform:translate3d(${x*62+nx*31}px,${-y*62-ny*31}px,${z*62+nz*31}px) ${rot}">${({R:'红',L:'橙',U:'白',D:'黄',F:'绿',B:'蓝'})[s.face]}</div>`;
+    const color = ({
+      R: '红',
+      L: '橙',
+      U: '白',
+      D: '黄',
+      F: '绿',
+      B: '蓝'
+    })[s.face];
+    let arrow = '';
+    if (suggested && s.p[suggested.axis] === suggested.layer && s.n[suggested.axis] === 0) {
+      // 将转动方向变换到色块自身的二维坐标，让箭头随视角自然变化。
+      const a = [0, 0, 0];
+      a[suggested.axis] = suggested.dir;
+      const t = [a[1] * nz - a[2] * ny, a[2] * nx - a[0] * nz, a[0] * ny - a[1] * nx];
+      const localX = nx ? -nx * t[2] : nz === -1 ? -t[0] : t[0];
+      const localY = ny ? ny * t[2] : -t[1];
+      arrow = `<span class="sticker-arrow" style="transform:rotate(${Math.atan2(localY, localX)*180/Math.PI}deg)" aria-hidden="true">➜</span>`;
+    }
+    return `<div id="sticker-${s.id}" data-sticker="${s.id}" class="sticker ${hintIds.includes(s.id)?'layer-hint':''}" role="button" tabindex="0" aria-label="${color}色色块，拖动或按方向键转动所在行列" style="background:${E.COLORS[s.face]};transform:translate3d(${x*62+nx*31}px,${-y*62-ny*31}px,${z*62+nz*31}px) ${rot}">${arrow}</div>`;
   }).join('');
-  return `<p class="instruction">转动魔方，让每个面都变成同一种颜色。</p><div class="cube-layout"><div class="cube-stage" aria-label="三维魔方，可拖动空白处查看其他面"><div class="cube" style="transform:rotateX(${viewX}deg) rotateY(${viewY}deg)">${stickers}</div></div><div class="cube-tools"><label>1. 选择方向<select id="axis">${['左右轴','上下轴','前后轴'].map((s,i)=>`<option value="${i}" ${axis===i?'selected':''}>${s}</option>`).join('')}</select></label><label>2. 选择一层<select id="layer">${[['左层','中层','右层'],['下层','中层','上层'],['后层','中层','前层']][axis].map((s,i)=>`<option value="${i-1}" ${layer===i-1?'selected':''}>${s}</option>`).join('')}</select></label><div class="actions"><button data-turn="1">+90° ↻</button><button data-turn="-1">−90° ↺</button></div><button id="view-reset" class="quiet">恢复观察角度</button><div class="cube-note">拖动空白处：改变观察角度。<br>在色块上向右／左滑：将选中层转 +90°／−90°。<br>方向符号以轴为准，换视角后仍保持一致。</div></div></div>`;
+  return `<p class="instruction">按住一个色块，沿着它所在的一行或一列滑动。</p><div class="cube-layout"><div class="cube-workspace"><div class="cube-stage" aria-label="三维魔方，拖动色块转动一层，拖动空白处可连续翻转360度"><div class="cube" style="transform:${viewTransform()}">${stickers}</div><div class="cube-hint-overlay">${hintOverlay(r)}</div></div><div class="cube-gesture-help"><span>👆 拖色块转一层 · 拖空白看六面</span><button id="view-reset" class="quiet">恢复观察角度</button></div><p class="cube-note">鼠标按住拖动，或用手指滑动；松手后转动一格。轻点不会转动，拖回原处可以取消。</p>${controls}</div>${CubeLesson.sidebar(r.tutor?.plan[r.tutor.index]?.stage ?? T.stage(r.board.board))}</div>${CubeLesson.current(r)}`;
 }
 
 function matchingHTML(r) {
   const b = r.board;
-  return `<p class="instruction">${r.game==='tidy'?'把物品拖到它的位置；也可以先点击物品，再点击位置。':'先点击左边的卡片，再点击右边对应的区域。也可以直接拖放。'}</p><div class="matching-grid"><div><p class="column-title">01 &nbsp; 选择一个${r.game==='tidy'?'物品':'卡片'}</p><div class="items">${b.items.map(i=>`<button class="item ${b.matched.includes(i.id)?'matched':''} ${b.selected===i.id?'selected':''} ${hintIds.includes(i.id)?'hinted':''}" data-item="${i.id}" draggable="${!b.matched.includes(i.id)}" ${b.matched.includes(i.id)?'disabled':''} aria-pressed="${b.selected===i.id}"><span class="symbol" style="color:${i.color}">${i.icon}</span><span>${i.label}</span>${b.matched.includes(i.id)?'<span>✓</span>':''}</button>`).join('')}</div></div><div><p class="column-title">02 &nbsp; 找到它的位置</p><div class="targets">${b.targets.map(i=>`<button class="target ${b.matched.includes(i.id)?'matched':''} ${hintIds.includes(i.id)?'hinted':''}" data-target="${i.id}" ${b.matched.includes(i.id)?'disabled':''}>${r.game==='shape'?`<span class="symbol">${i.icon}</span>`:r.game==='color'?`<span style="color:${i.color}">●</span>`:'⌂'} ${i.target} ${b.matched.includes(i.id)?'✓':''}</button>`).join('')}</div></div></div>`;
+  const card = (item, target) => {
+    const matched = b.matched.includes(item.id),
+      selected = !target && b.selected === item.id;
+    const label = GameArt.label(r.game, item, target);
+    return `<button class="${target?'target':'item'} ${matched?'matched':''} ${selected?'selected':''} ${hintIds.includes(item.id)?'hinted':''}" data-${target?'target':'item'}="${item.id}" ${target?'':`draggable="${!matched}" aria-pressed="${selected}"`} ${matched?'disabled':''} aria-label="${label}${matched?'，已完成':''}">${GameArt.render(r.game,item,target)}<span class="card-label">${label}</span><span class="card-state">${matched?'✓ 已放好':selected?'已选中':''}</span></button>`;
+  };
+  return `<p class="instruction matching-instruction">先点一张图片，再点它的位置。也可以直接拖过去。</p><div class="matching-grid"><div><p class="column-title">① 选一张图片</p><div class="items">${b.items.map(i=>card(i,false)).join('')}</div></div><div><p class="column-title">② 找到它的位置</p><div class="targets">${b.targets.map(i=>card(i,true)).join('')}</div></div></div>`;
 }
 
 function memoryHTML(r) {
@@ -293,6 +443,7 @@ function memoryHTML(r) {
 
 function render() {
   if (!state) return;
+  cancelCubeGesture();
   const r = state.current,
     isRunning = r && ['playing', 'paused'].includes(r.status),
     finished = r && ['completed', 'exited'].includes(r.status);
@@ -304,7 +455,7 @@ function render() {
   } else if (r.status === 'paused') {
     content = '<div class="paused"><span style="font-size:42px">☁️</span><h2>休息一下，没关系</h2><p class="small">计时已暂停。准备好后再继续。</p><button class="primary" id="resume">继续探索</button></div>';
   } else {
-    content = `<div class="statusbar"><span><strong id="timer">${Math.floor(r.active_ms/1000)}</strong> 秒</span><span><strong>${r.moves}</strong> 次操作</span><span><strong>${r.hints}</strong> 次提示</span><span class="pill">${r.game==='cube'?'目标：六面同色':r.progress+' / '+r.total+' 已完成'}</span></div><div class="progress"><span style="width:${r.progress/r.total*100}%"></span></div>${r.game==='cube'?cubeHTML(r):r.game==='memory'?memoryHTML(r):matchingHTML(r)}<div class="feedback" role="status" aria-live="polite">${esc(message)}</div><div class="support"><button id="hint">${['💡 看看提示','💡 告诉我怎么做','💡 演示一步','💡 看看提示'][r.hint_level]}</button><span class="small">${r.game==='cube'?'提示按本局操作逆序还原，不保证最少步数。':'可以慢慢来，没有倒计时。'}</span></div>`;
+    content = `<div class="statusbar"><span><strong id="timer">${Math.floor(r.active_ms/1000)}</strong> 秒</span><span><strong>${r.moves}</strong> 次操作</span><span><strong>${r.hints}</strong> 次提示</span><span class="pill">${r.game==='cube'?'目标：六面同色':r.progress+' / '+r.total+' 已完成'}</span></div><div class="progress"><span style="width:${r.progress/r.total*100}%"></span></div>${r.game==='cube'?cubeHTML(r):r.game==='memory'?memoryHTML(r):matchingHTML(r)}<div class="feedback" role="status" aria-live="polite">${esc(message)}</div><div class="support"><div class="actions"><button id="${r.game==='cube'?'unused-cube-hint':'hint'}" ${r.game==='cube'?'hidden':''}>${r.game==='cube'?(planning?'正在准备…':'💡 提示一个公式'):['💡 看看提示','💡 告诉我怎么做','💡 演示一步','💡 看看提示'][r.hint_level]}</button></div><span class="small">${r.game==='cube'?'一次学一组公式，随时可以停下来。':'可以慢慢来，没有倒计时。'}</span></div>`;
   }
   app.innerHTML = `<div class="shell"><div class="hero"><div><div class="eyebrow">STARTRACK · EXPLORE AT YOUR PACE</div><h1>每一次尝试，都是新发现</h1><p>选一颗喜欢的星球，从一个小小的挑战开始。</p></div><div class="orbit" aria-hidden="true">🪐</div></div><nav class="game-tabs" aria-label="选择游戏">${Object.entries(GAMES).map(([id,g])=>`<button class="game-tab ${selected===id?'active':''}" data-game="${id}" aria-pressed="${selected===id}"><span class="icon">${g[0]}</span><span class="name">${g[1]}</span><span class="tag">${g[2]}</span></button>`).join('')}</nav><div class="toolbar"><label>探索难度 <select id="difficulty" ${isRunning?'disabled':''}>${DIFFICULTIES.map(d=>`<option ${d===difficulty?'selected':''}>${d}</option>`).join('')}</select></label><div class="actions">${isRunning?`<button id="pause">${r.status==='paused'?'继续':'暂停一下'}</button><button id="exit" class="quiet danger">结束这一局</button>`:'<span class="small">不赶时间，也不需要比较</span>'}</div></div><section class="play-area" aria-label="游戏区域">${content}</section><p class="footer">课堂演示作品 · 游戏记录用于回顾操作过程，不用于诊断或评价儿童能力。</p></div>`;
   bind();
@@ -324,13 +475,30 @@ function bind() {
   };
   on('start', start);
   on('hint', hint);
+  on('demo-step', () => {
+    if (!active() || busy || formulaPlaying) return;
+    state.current.hints++;
+    turn(nextMove(), true);
+  });
+  on('demo-formula', demoFormula);
+  on('stop-demo', () => {
+    stopFormula = true;
+  });
+  on('teaching-view', () => {
+    if (!busy) {
+      teachingView();
+      render();
+    }
+  });
   on('exit', () => {
     if (busy) return;
+    stopFormula = true;
     end('exited', '主动结束');
     render();
   });
   const pause = () => {
     if (busy) return;
+    stopFormula = true;
     tick();
     state.current.status = active() ? 'paused' : 'playing';
     lastTick = Date.now();
@@ -382,62 +550,131 @@ function bind() {
     publish();
     render();
   });
-  document.querySelectorAll('[data-turn]').forEach(b => b.onclick = () => turn({
-    axis,
-    layer,
-    dir: Number(b.dataset.turn)
-  }));
-  const ax = document.getElementById('axis'),
-    ly = document.getElementById('layer');
-  if (ax) ax.onchange = e => {
-    if (busy) return;
-    axis = Number(e.target.value);
-    render();
-  };
-  if (ly) ly.onchange = e => {
-    layer = Number(e.target.value);
-  };
   on('view-reset', () => {
     if (busy) return;
     viewX = -24;
     viewY = -32;
+    viewBasis = null;
     render();
   });
   const stage = document.querySelector('.cube-stage');
   if (stage) {
     let drag = null;
+    cancelCubeGesture = () => {
+      if (!drag) return;
+      const previous = drag;
+      drag = null;
+      if (previous.group) {
+        const cube = document.querySelector('.cube');
+        if (cube)
+          while (previous.group.firstChild) cube.append(previous.group.firstChild);
+        previous.group.remove();
+      }
+      stage.classList.remove('dragging');
+      const overlay = document.querySelector('.cube-hint-overlay');
+      if (overlay) overlay.hidden = false;
+      if (stage.hasPointerCapture(previous.pointerId)) stage.releasePointerCapture(previous.pointerId);
+    };
     stage.onpointerdown = e => {
-      if (busy || e.button !== 0) return;
+      if (busy || formulaPlaying || planning || !active() || !e.isPrimary || e.button !== 0 || drag) return;
+      const stickerEl = e.target.closest('[data-sticker]');
       drag = {
+        pointerId: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         viewX,
         viewY,
-        sticker: !!e.target.closest('.sticker')
+        viewBasis,
+        sticker: stickerEl ? state.current.board.board.find(s => s.id === Number(stickerEl.dataset.sticker)) : null,
+        move: null,
+        group: null,
+        distance: 0
       };
+      if (drag.sticker) {
+        const rect = stage.getBoundingClientRect();
+        drag.contact = E.contactPoint(drag.sticker, e.clientX - rect.x - rect.width / 2, e.clientY - rect.y - rect.height / 2, viewX, viewY, viewBasis);
+      }
+      e.preventDefault();
+      stage.classList.add('dragging');
       stage.setPointerCapture(e.pointerId);
     };
-    stage.onpointermove = e => {
-      if (!drag || drag.sticker) return;
-      viewX = Math.max(-85, Math.min(85, drag.viewX - (e.clientY - drag.y) * .5));
-      viewY = drag.viewY + (e.clientX - drag.x) * .5;
-      document.querySelector('.cube').style.transform = `rotateX(${viewX}deg) rotateY(${viewY}deg)`;
+    const updateDrag = e => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const dx = e.clientX - drag.x,
+        dy = e.clientY - drag.y;
+      if (!drag.sticker) {
+        viewBasis = E.orbitBasis(drag.viewX, drag.viewY, drag.viewBasis, dx, dy);
+        viewX = 0;
+        viewY = 0;
+        document.querySelector('.cube').style.transform = viewTransform();
+        const overlay = document.querySelector('.cube-hint-overlay');
+        if (overlay) overlay.innerHTML = hintOverlay(state.current);
+        return;
+      }
+      if (!drag.move) {
+        drag.move = E.gestureMove(drag.sticker, dx, dy, drag.viewX, drag.viewY, 12, drag.contact, viewBasis);
+        if (!drag.move) return;
+        drag.group = sliceGroup(drag.move);
+        const overlay = document.querySelector('.cube-hint-overlay');
+        if (overlay) overlay.hidden = true;
+      }
+      drag.distance = dx * drag.move.screen[0] + dy * drag.move.screen[1];
+      const degrees = Math.max(-90, Math.min(90, drag.distance * 0.8));
+      drag.group.style.transform = sliceTransform(drag.move.axis, degrees);
     };
+    stage.onpointermove = updateDrag;
     stage.onpointerup = e => {
-      if (drag?.sticker && Math.abs(e.clientX - drag.x) > 30) turn({
-        axis,
-        layer,
-        dir: e.clientX > drag.x ? 1 : -1
-      });
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      updateDrag(e);
+      if (!drag.move || Math.abs(drag.distance) < 24) {
+        cancelCubeGesture();
+        return;
+      }
+      const {
+        move,
+        group,
+        distance
+      } = drag;
       drag = null;
+      stage.classList.remove('dragging');
+      if (stage.hasPointerCapture(e.pointerId)) stage.releasePointerCapture(e.pointerId);
+      turn({
+        axis: move.axis,
+        layer: move.layer,
+        dir: distance > 0 ? 1 : -1
+      }, false, group);
     };
-    stage.onpointercancel = () => {
-      drag = null;
+    stage.onpointercancel = stage.onlostpointercapture = e => {
+      if (drag?.pointerId === e.pointerId) cancelCubeGesture();
+    };
+    stage.onkeydown = e => {
+      if (e.key === 'Escape') {
+        cancelCubeGesture();
+        return;
+      }
+      const delta = {
+        ArrowLeft: [-50, 0],
+        ArrowRight: [50, 0],
+        ArrowUp: [0, -50],
+        ArrowDown: [0, 50]
+      } [e.key];
+      const el = e.target.closest('[data-sticker]');
+      if (!delta || !el || busy || formulaPlaying || planning || drag) return;
+      e.preventDefault();
+      const sticker = state.current.board.board.find(s => s.id === Number(el.dataset.sticker));
+      const move = E.gestureMove(sticker, ...delta, viewX, viewY, 12, null, viewBasis);
+      if (move) turn({
+        axis: move.axis,
+        layer: move.layer,
+        dir: move.dir
+      });
     };
   }
 }
+window.addEventListener('blur', () => cancelCubeGesture());
 window.addEventListener('message', event => {
   if (event.source !== window.parent || event.data?.type !== 'streamlit:render') return;
+  acknowledgedRevision = event.data.args.saved_state?.revision || 0;
   if (!state) {
     state = JSON.parse(JSON.stringify(event.data.args.saved_state || {
       version: 1,

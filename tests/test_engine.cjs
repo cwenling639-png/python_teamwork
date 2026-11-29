@@ -42,7 +42,7 @@ test('100 局随机打乱加自由操作，都可用历史逆序恢复', () => {
     assert.equal(JSON.stringify(board), JSON.stringify(E.cube()));
   }
 });
-test('消去紧邻的逆操作，保持提示栈正确', () => {
+test('消去紧邻的逆操作，保持操作历史简洁', () => {
   const m = {
     axis: 0,
     layer: 1,
@@ -80,4 +80,91 @@ test('翻牌限制两张，错配不会完成；每一对都能找到', () => {
     assert.equal(E.flip(b, indices[1]), 'correct');
   }
   assert.equal(b.matched.length, 12);
+});
+
+test('正面横滑选中所在行，竖滑选中所在列，支持外层和中层', () => {
+  for (const sticker of E.cube().filter(s => s.n[2] === 1)) {
+    for (const [dx, dy, axis, dir] of [
+        [60, 0, 1, 1],
+        [-60, 0, 1, -1],
+        [0, 60, 0, 1],
+        [0, -60, 0, -1]
+      ]) {
+      const move = E.gestureMove(sticker, dx, dy, 0, 0);
+      assert.equal(move.axis, axis);
+      assert.equal(move.layer, sticker.p[axis]);
+      assert.equal(move.dir, dir);
+    }
+    assert.equal(E.gestureMove(sticker, 3, -4, 0, 0), null);
+  }
+});
+
+test('六个面和不同观察角度均按屏幕滑动方向选层，反向滑动得到逆操作', () => {
+  const views = {
+    R: [-20, -65],
+    L: [-20, 65],
+    U: [-65, -25],
+    D: [65, -25],
+    F: [-24, -32],
+    B: [-24, 155]
+  };
+  const layers = new Set();
+  for (const sticker of E.cube()) {
+    const [vx, vy] = views[sticker.face];
+    for (const candidate of E.gestureOptions(sticker, vx, vy)) {
+      for (const dir of [-1, 1]) {
+        const move = E.gestureMove(sticker, candidate.screen[0] * 70 * dir, candidate.screen[1] * 70 * dir, vx, vy);
+        assert.equal(move.axis, candidate.axis);
+        assert.equal(move.layer, sticker.p[candidate.axis]);
+        assert.equal(move.dir, dir);
+        layers.add(move.axis + ':' + move.layer);
+      }
+    }
+  }
+  assert.equal(layers.size, 9);
+});
+
+test('观察角度跨过正负360度后，投影连续且仍能识别转层', () => {
+  for (const point of [
+      [62, 93, 0],
+      [-93, 62, -62],
+      [0, -93, 62]
+    ]) {
+    const original = E.projectPoint(point, -24, -32);
+    for (const [vx, vy] of [
+        [336, -32],
+        [-384, 328],
+        [696, -752]
+      ]) {
+      const next = E.projectPoint(point, vx, vy);
+      assert(Math.abs(next[0] - original[0]) < 1e-9);
+      assert(Math.abs(next[1] - original[1]) < 1e-9);
+    }
+  }
+});
+
+test('每层提示选择可见起点，沿提示方向滑动恰好执行建议的那一步', () => {
+  for (const [vx, vy] of [
+      [-24, -32],
+      [156, -32],
+      [-204, 148],
+      [336, 328]
+    ]) {
+    for (let axis = 0; axis < 3; axis++)
+      for (let layer = -1; layer <= 1; layer++)
+        for (const dir of [-1, 1]) {
+          const move = {
+            axis,
+            layer,
+            dir
+          };
+          const guide = E.hintGuide(E.cube(), move, vx, vy);
+          assert(guide && guide.facing > 0);
+          const sticker = E.cube().find(s => s.id === guide.id);
+          const actual = E.gestureMove(sticker, guide.direction[0] * 70, guide.direction[1] * 70, vx, vy);
+          assert.equal(actual.axis, axis);
+          assert.equal(actual.layer, layer);
+          assert.equal(actual.dir, dir);
+        }
+  }
 });

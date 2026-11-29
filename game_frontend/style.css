@@ -282,40 +282,67 @@ select {
 .matching-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 28px
+    gap: 24px;
+    max-width: 850px;
+    margin: 0 auto
 }
 
 .column-title {
-    font-size: 12px;
-    color: #728677;
+    font-size: 17px;
+    font-weight: 600;
+    color: #496a59;
     margin: 0 0 12px
 }
 
 .items,
 .targets {
     display: grid;
-    gap: 10px
+    gap: 18px
 }
 
 .item,
 .target {
     display: flex;
-    gap: 13px;
+    flex-direction: column;
+    position: relative;
+    gap: 0;
     align-items: center;
-    justify-content: flex-start;
-    min-height: 66px;
+    justify-content: center;
+    min-height: 220px;
     width: 100%;
-    text-align: left
+    text-align: center;
+    padding: 12px;
+    border-radius: 18px
 }
 
-.item .symbol {
-    font-size: 30px;
-    min-width: 38px;
-    text-align: center
+.card-illustration {
+    width: 158px;
+    height: 158px;
+    max-width: 100%;
+    display: block;
+    pointer-events: none
+}
+
+.card-label {
+    font-size: 20px;
+    line-height: 1.5;
+    color: #294b40
+}
+
+.card-state {
+    height: 22px;
+    font-size: 14px;
+    color: #476d51;
+    line-height: 22px
+}
+
+.matching-instruction {
+    font-size: 18px;
+    line-height: 1.8
 }
 
 .item.selected {
-    outline: 3px solid #5d8c76;
+    outline: 4px solid #5d8c76;
     outline-offset: 1px;
     background: #eef5ed
 }
@@ -332,7 +359,7 @@ select {
 
 .target.matched,
 .item.matched {
-    opacity: .55;
+    opacity: 1;
     background: #edf3e9;
     border-style: solid
 }
@@ -375,19 +402,69 @@ select {
 
 .cube-layout {
     display: grid;
-    grid-template-columns: minmax(280px, 1fr) 215px;
+    grid-template-columns: minmax(300px, 1.1fr) minmax(260px, 1fr);
     gap: 24px;
-    align-items: center
+    align-items: start
+}
+
+.cube-workspace { min-width: 0; position: sticky; top: 12px }
+.lesson-sidebar { background: #f6f8f1; border: 1px solid #dce5d6; border-radius: 14px; padding: 16px; min-width: 0 }
+.lesson-sidebar h3, .current-formula h3 { margin: 0 0 12px; font-size: 19px }
+.lesson-sidebar p, .current-formula p { line-height: 1.7 }
+.lesson-stages { list-style: none; margin: 14px 0; padding: 0 }
+.lesson-stages > li { border-top: 1px solid #dce5d6; padding: 11px 0 }
+.lesson-stages > li.active { border-left: 4px solid #397461; padding-left: 10px }
+.lesson-stages summary { cursor: pointer; line-height: 1.8; font-size: 15px }
+.lesson-stages > li > details > summary { font-weight: 650 }
+.lesson-stages summary span { display: inline-block; min-width: 25px; color: #46705b }
+.stage-formula { display: block; white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 1.8; font-weight: 500; color: #3d6253; margin: 4px 0 0 25px }
+.cube-controls { padding: 12px; background: #f1f6ed; border-radius: 12px; margin-top: 12px }
+.cube-controls p { font-size: 14px; line-height: 1.8; margin: 0 0 10px }
+.cube-controls code { overflow-wrap: anywhere }
+.lesson-stages p { margin: 8px 0; font-size: 14px }
+.reference-formula code { font-size: 14px; line-height: 1.9; overflow-wrap: anywhere }
+.reference-formula { margin-top: 10px; padding: 9px; border-radius: 9px; background: #fff }
+.notation summary { cursor: pointer; font-size: 14px }
+.notation p { font-size: 13px }
+.current-formula { margin-top: 22px; padding: 20px; background: #fafbf7; border: 1px solid #dce5d6; border-radius: 14px; min-width: 0 }
+.lesson-heading { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap }
+.lesson-heading h3 { margin-top: 12px }
+.holding { font-size: 15px }
+.formula-text { font: 600 22px/1.8 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; letter-spacing: .05em }
+.formula-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 10px; margin: 16px 0 }
+.formula-card { margin: 0; padding: 10px 5px; border: 2px solid #e0e5d9; border-radius: 12px; background: #fff; min-width: 0 }
+.formula-card.current { border: 3px solid #326a58; padding: 9px 4px; background: #edf5e9 }
+.formula-card.done { background: #f1f4ee }
+.formula-card figcaption { text-align: center; font-size: 13px }
+.formula-card figcaption strong { font-size: 20px }
+.formula-card figcaption > span { color: #6a7d71; font-size: 12px }
+.lesson-cube { display: block; width: 110px; height: 96px; max-width: 100%; margin: 0 auto }
+.face-direction { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 1.7 }
+.lesson-face { width: 51px; height: 51px; flex-shrink: 0 }
+.reference-formula .formula-strip { grid-template-columns: repeat(2, minmax(0,1fr)) }
+.lesson-controls { margin-top: 18px }
+
+@media(max-width:850px) {
+    .cube-layout { grid-template-columns: 1fr }
+    .cube-workspace { position: static }
+    .reference-formula .formula-strip { grid-template-columns: repeat(auto-fit,minmax(124px,1fr)) }
 }
 
 .cube-stage {
-    height: 310px;
+    height: 360px;
     position: relative;
     perspective: 850px;
     touch-action: none;
     background: radial-gradient(ellipse at center, #edf4eb 0, white 66%);
     border-radius: 16px;
-    overflow: hidden
+    overflow: hidden;
+    cursor: grab;
+    user-select: none
+}
+
+.cube-stage.dragging,
+.cube-stage.dragging .sticker {
+    cursor: grabbing
 }
 
 .cube {
@@ -414,7 +491,40 @@ select {
     color: #294439;
     font-size: 13px;
     font-weight: 700;
-    user-select: none
+    user-select: none;
+    cursor: grab;
+    touch-action: none
+}
+
+.sticker:focus-visible {
+    outline: 3px solid #dba529;
+    outline-offset: 2px
+}
+
+.sticker-arrow {
+    font-size: 31px;
+    line-height: 1;
+    pointer-events: none
+}
+
+.cube-hint-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none
+}
+
+.hint-swipe {
+    position: absolute;
+    width: 100px;
+    height: 40px;
+    transform-origin: 20px 20px
+}
+
+.hint-swipe svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible
 }
 
 .sticker.layer-hint {
@@ -429,21 +539,13 @@ select {
     transform-style: preserve-3d
 }
 
-.cube-tools {
-    display: grid;
-    gap: 12px
-}
-
-.cube-tools label {
-    font-size: 12px;
-    color: #6b7e73;
-    display: grid;
-    gap: 7px
-}
-
-.cube-tools .actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr
+.cube-gesture-help {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 14px
 }
 
 .cube-note {
@@ -494,6 +596,9 @@ select {
 }
 
 @media(max-width:650px) {
+    .current-formula { padding: 12px }
+    .formula-strip { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px }
+    .formula-text { font-size: 18px }
     .shell {
         padding: 14px
     }
@@ -534,15 +639,7 @@ select {
     }
 
     .cube-stage {
-        height: 280px
-    }
-
-    .cube-tools {
-        grid-template-columns: 1fr 1fr
-    }
-
-    .cube-tools .cube-note {
-        grid-column: 1/-1
+        height: 330px
     }
 
     .matching-grid {
@@ -551,9 +648,32 @@ select {
 
     .item,
     .target {
-        padding: 9px;
-        gap: 6px;
-        font-size: 13px
+        padding: 8px 4px;
+        min-height: 166px;
+        gap: 0
+    }
+
+    .card-illustration {
+        width: 112px;
+        height: 112px
+    }
+
+    .card-label {
+        font-size: 16px
+    }
+
+    .card-state {
+        font-size: 12px;
+        height: 20px;
+        line-height: 20px
+    }
+
+    .column-title {
+        font-size: 14px
+    }
+
+    .matching-instruction {
+        font-size: 16px
     }
 
     .memory-card {

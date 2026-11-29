@@ -39,10 +39,24 @@ const fs = require('node:fs');
       path: 'test-results/02-cube.png',
       fullPage: true
     });
-    // 手动转中层后，用三级提示还原本局所有操作。
-    await f.locator('#layer').selectOption('0');
-    await f.locator('[data-turn="1"]').click();
-    for (let i = 0; i < 30 && await f.locator('#hint').count(); i++) await f.locator('#hint').click();
+    // 手动转中层后，用当前状态的层先法公式还原本局。
+    assert.equal(await f.locator('#layer, #axis').count(), 0);
+    const centerId = await f.locator('body').evaluate(() => state.current.board.board.find(s => s.p.join(',') === '0,0,1' && s.n[2] === 1).id);
+    const center = await f.locator(`#sticker-${centerId}`).boundingBox();
+    await page.mouse.move(center.x + center.width / 2, center.y + center.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(center.x + center.width / 2 + 70, center.y + center.height / 2, {
+      steps: 6
+    });
+    await page.mouse.up();
+    for (let i = 0; i < 60 && await f.locator('#hint').count(); i++) {
+      await f.locator('#hint').click();
+      await f.locator('#demo-formula').waitFor();
+      await f.locator('#demo-formula').click();
+      await f.locator('body').evaluate(() => new Promise(resolve => {
+        const done = () => formulaPlaying ? setTimeout(done,50) : resolve();done();
+      }));
+    }
     await f.getByRole('heading', {
       name: '完成这一站啦'
     }).waitFor();
@@ -52,7 +66,7 @@ const fs = require('node:fs');
       await f.locator('#start').click();
       await f.locator('[data-item="0"]').click();
       await f.locator('[data-target="1"]').click();
-      await f.getByText('还没有匹配上。看看名称或形状，再试一次。', {
+      await f.getByText('没关系，换一个位置试试。', {
         exact: true
       }).waitFor();
       for (let id = 0; id < 3; id++) {
@@ -98,6 +112,12 @@ const fs = require('node:fs');
       name: '休息一下，没关系'
     }).waitFor();
     await f.locator('#resume').click();
+    // 等待 Streamlit 确认已接收这一局状态，再触发主导航；避免测试抢在消息到达前卸载 iframe。
+    await f.locator('body').evaluate(() => new Promise((resolve,reject) => {
+      const started=Date.now();
+      const done=()=>acknowledgedRevision>=state.revision?resolve():Date.now()-started>10000?reject(Error('状态同步超时')):setTimeout(done,50);
+      done();
+    }));
     await page.getByText('首页', {
       exact: true
     }).click();
