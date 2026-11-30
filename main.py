@@ -12,19 +12,23 @@ st.set_page_config(
     layout="wide"
 )
 
-# 系统首页
 st.title("🌟 星轨嘉年华")
 st.subheader("智能陪伴与生活辅助系统")
 st.write("欢迎来到星轨嘉年华，探索兴趣、表达心情、安排日常生活。")
 
-# 左侧导航栏
 page = st.sidebar.radio(
     "功能导航",
-    ["首页", "兴趣探索", "心情星球", "生活星球", "智能推荐"]
+    ["首页", "兴趣探索", "心情星球", "生活星球", "智能推荐"],
+    key="page"
 )
 
-if page != "兴趣探索":
+# 离开兴趣探索页面时，结束当前游戏
+previous_page = st.session_state.get("previous_page")
+
+if previous_page == "兴趣探索" and page != "兴趣探索":
     leave_game()
+
+st.session_state["previous_page"] = page
 
 if page == "首页":
     st.write("选择左侧导航栏，进入你想体验的功能。")

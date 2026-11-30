@@ -1,11 +1,11 @@
 
-
 import streamlit as st
 
 
-# 1. 游戏推荐数据
+# 游戏名称与游戏模块中的内部编号保持一致
 GAME_DATA = [
     {
+        "id": "cube",
         "name": "魔方探索",
         "tags": ["魔方", "空间", "逻辑"],
         "difficulty": "简单",
@@ -13,6 +13,7 @@ GAME_DATA = [
         "reason": "适合对魔方和空间组合感兴趣的用户。"
     },
     {
+        "id": "color",
         "name": "颜色分类",
         "tags": ["颜色", "分类"],
         "difficulty": "简单",
@@ -20,6 +21,7 @@ GAME_DATA = [
         "reason": "可以按照颜色进行分类和匹配。"
     },
     {
+        "id": "shape",
         "name": "图形配对",
         "tags": ["图形", "观察", "逻辑"],
         "difficulty": "简单",
@@ -27,6 +29,7 @@ GAME_DATA = [
         "reason": "适合喜欢观察图形和寻找规律的用户。"
     },
     {
+        "id": "memory",
         "name": "记忆翻牌",
         "tags": ["记忆", "观察"],
         "difficulty": "中等",
@@ -34,33 +37,26 @@ GAME_DATA = [
         "reason": "可以体验图案记忆和配对游戏。"
     },
     {
-        "name": "节奏小星星",
-        "tags": ["音乐", "节奏"],
+        "id": "tidy",
+        "name": "物品归位",
+        "tags": ["分类", "观察", "生活"],
         "difficulty": "简单",
-        "description": "跟随简单的节奏提示，进行轻松的互动。",
-        "reason": "适合对声音和节奏互动感兴趣的用户。"
-    },
-    {
-        "name": "星星找不同",
-        "tags": ["观察", "图形"],
-        "difficulty": "中等",
-        "description": "观察两幅图片，找出其中的不同之处。",
-        "reason": "适合喜欢观察和探索细节的用户。"
+        "description": "把不同物品放回对应的位置。",
+        "reason": "适合喜欢整理和分类互动的用户。"
     }
 ]
 
 
-# 2. 根据兴趣计算推荐结果
-def get_recommendations(interests, played_games=None):
 
+
+# 根据兴趣计算推荐结果
+def get_recommendations(interests, played_games=None):
     if played_games is None:
         played_games = []
 
     results = []
 
     for game in GAME_DATA:
-
-        # 计算兴趣标签匹配数量
         score = len(set(interests) & set(game["tags"]))
 
         # 优先推荐尚未玩过的游戏
@@ -70,98 +66,107 @@ def get_recommendations(interests, played_games=None):
         if score > 0:
             results.append((score, game))
 
-    # 按匹配分数从高到低排序
     results.sort(key=lambda x: x[0], reverse=True)
 
     return [game for score, game in results]
 
 
-# 3. 展示推荐页面
+def open_game(game_id):
+    st.session_state["selected_game"] = game_id
+    st.session_state["page"] = "兴趣探索"
+
+# 展示推荐页面
 def show_recommendation():
 
     st.title("🌟 智能兴趣推荐")
     st.write("根据你的兴趣，发现更多有趣的小游戏吧！")
-
     st.divider()
 
-    # 读取其他模块传递过来的兴趣数据
-    saved_interests = st.session_state.get("user_interests", [])
-
-    # 用户可以自主选择感兴趣的内容
     all_interests = [
         "魔方", "空间", "逻辑",
         "颜色", "分类",
         "图形", "观察",
-        "记忆", "音乐", "节奏"
+        "记忆", "生活"
     ]
 
-    st.subheader("🎨 选择你的兴趣")
+    # 初始化页面状态
+    if "interests_confirmed" not in st.session_state:
+        st.session_state["interests_confirmed"] = False
 
-    interests = st.multiselect(
-        "你喜欢哪些内容？",
-        options=all_interests,
-        default=[
-            item for item in saved_interests
-            if item in all_interests
-        ]
-    )
+    if "recommendation_results" not in st.session_state:
+        st.session_state["recommendation_results"] = []
 
-    st.divider()
+    # 尚未确认兴趣时，显示选择区域
+    if not st.session_state["interests_confirmed"]:
 
-    # 读取游戏参与记录
-    played_games = st.session_state.get("played_games", [])
+        st.subheader("🎨 选择你的兴趣")
 
-    # 点击按钮生成推荐
-    if st.button("为我推荐小游戏", type="primary"):
+        interests = st.multiselect(
+            "你喜欢哪些内容？",
+            options=all_interests,
+            default=[
+                item for item in st.session_state.get("user_interests", [])
+                if item in all_interests
+            ],
+            key="interest_picker"
+        )
 
-        if not interests:
-            st.warning("请先选择至少一项感兴趣的内容。")
+        if st.button("确定", type="primary", key="confirm_interests"):
 
-        else:
-            recommendations = get_recommendations(
-                interests,
+            if not interests:
+                st.warning("请至少选择一项感兴趣的内容。")
+            else:
+                st.session_state["user_interests"] = interests
+                st.session_state["interests_confirmed"] = True
+                st.session_state["recommendation_results"] = []
+                st.rerun()
+
+    # 确认后，收起选择区域
+    else:
+
+        selected = st.session_state.get("user_interests", [])
+
+        st.success("已选择的兴趣：" + "、".join(selected))
+
+        if st.button("修改兴趣", key="edit_interests"):
+            st.session_state["interests_confirmed"] = False
+            st.session_state["recommendation_results"] = []
+            st.rerun()
+
+        st.divider()
+
+        if st.button("为我推荐小游戏", type="primary"):
+
+            played_games = st.session_state.get("played_games", [])
+
+            results = get_recommendations(
+                selected,
                 played_games
             )
 
-            st.session_state["user_interests"] = interests
-            st.session_state["recommendation_results"] = recommendations
+            st.session_state["recommendation_results"] = results
+            st.rerun()
 
+    
     # 展示推荐结果
-    results = st.session_state.get(
-        "recommendation_results", []
-    )
+    results = st.session_state.get("recommendation_results", [])
 
     if results:
-
         st.subheader("✨ 为你推荐")
 
         for index, game in enumerate(results, 1):
 
             with st.container(border=True):
 
-                st.markdown(
-                    f"### {index}. {game['name']}"
-                )
-
+                st.markdown(f"### {index}. {game['name']}")
                 st.write(game["description"])
-
-                st.caption(
-                    f"推荐理由：{game['reason']}"
-                )
-
-                st.caption(
-                    f"难度：{game['difficulty']}"
-                )
+                st.caption(f"推荐理由：{game['reason']}")
+                st.caption(f"难度：{game['difficulty']}")
 
                 if st.button(
                     "我想玩这个",
-                    key=f"play_{index}"
+                    key=f"play_{game['id']}",
+                    on_click=open_game,
+                    args=(game["id"],)
                 ):
-                    st.session_state["selected_game"] = game["name"]
-
-                    st.success(
-                        f"已选择：{game['name']}！"
-                    )
-
-    else:
-        st.info("选择你感兴趣的内容，点击按钮查看推荐吧！")
+                    pass
