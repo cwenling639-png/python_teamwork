@@ -5,6 +5,7 @@ from emotion import show_emotion
 from schedule import show_schedule
 from recommendation import show_recommendation
 from game import show_game, leave_game
+from simulation import show_simulation
 
 st.set_page_config(
     page_title="星轨嘉年华",
@@ -18,7 +19,7 @@ st.write("欢迎来到星轨嘉年华，探索兴趣、表达心情、安排日�
 
 page = st.sidebar.radio(
     "功能导航",
-    ["首页", "兴趣探索", "心情星球", "生活星球", "智能推荐"],
+    ["首页", "兴趣探索", "心情星球", "生活星球", "智能推荐", "用户模拟测试"],
     key="page"
 )
 
@@ -44,3 +45,6 @@ elif page == "生活星球":
 
 elif page == "智能推荐":
     show_recommendation()
+
+elif page == "用户模拟测试":
+    show_simulation()
