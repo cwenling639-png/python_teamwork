@@ -674,22 +674,60 @@ function bind() {
 window.addEventListener('blur', () => cancelCubeGesture());
 window.addEventListener('message', event => {
   if (event.source !== window.parent || event.data?.type !== 'streamlit:render') return;
-  acknowledgedRevision = event.data.args.saved_state?.revision || 0;
+
+  const args = event.data.args || {};
+
+  acknowledgedRevision = args.saved_state?.revision || 0;
+
+  // 第一次初始化
   if (!state) {
-    state = JSON.parse(JSON.stringify(event.data.args.saved_state || {
+    state = JSON.parse(JSON.stringify(args.saved_state || {
       version: 1,
       current: null,
       history: []
     }));
-    selected = state.current?.game || state.selected || Object.keys(GAMES).find(id => GAMES[id][1] === event.data.args.preferred) || 'cube';
+
+    const preferred = args.preferred;
+
+    // 推荐模块传来的游戏编号优先
+    if (preferred && GAMES[preferred]) {
+      selected = preferred;
+      state.current = null;
+    } else {
+      selected = state.current?.game || state.selected || 'cube';
+    }
+
     difficulty = state.current?.difficulty || state.difficulty || '轻松';
+
     if (state.current?.status === 'playing') {
       state.current.status = 'paused';
       message = '已暂停，准备好后继续。';
     }
+
     lastTick = Date.now();
     render();
-  } else resize();
+
+  } else {
+    // 后续收到推荐模块传来的游戏编号
+    const preferred = args.preferred;
+
+    if (preferred && GAMES[preferred]) {
+      selected = preferred;
+
+      // 只在当前没有正在进行的游戏时切换
+      if (!state.current ||
+          ['completed', 'exited'].includes(state.current.status)) {
+        state.current = null;
+        message = '';
+        hintIds = [];
+        render();
+        publish();
+        return;
+      }
+    }
+
+    resize();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && active()) {

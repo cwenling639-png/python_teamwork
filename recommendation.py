@@ -1,6 +1,6 @@
 
 import streamlit as st
-
+from game_storage import GAME_NAMES
 
 # 游戏名称与游戏模块中的内部编号保持一致
 GAME_DATA = [
@@ -57,9 +57,13 @@ def get_recommendations(interests, played_games=None):
     results = []
 
     for game in GAME_DATA:
+
+        # 只推荐游戏记录系统中存在的游戏
+        if game["id"] not in GAME_NAMES:
+            continue
+
         score = len(set(interests) & set(game["tags"]))
 
-        # 优先推荐尚未玩过的游戏
         if game["name"] not in played_games:
             score += 1
 
