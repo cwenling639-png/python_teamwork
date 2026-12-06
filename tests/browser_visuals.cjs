@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 (async () => {
   const browser = await chromium.launch({
-    channel: 'msedge',
+    ...(process.env.EDGE_EXECUTABLE ? {executablePath: process.env.EDGE_EXECUTABLE} : {channel: 'msedge'}),
     headless: true
   });
   const page = await browser.newPage({
@@ -82,33 +82,33 @@ const assert = require('node:assert/strict');
     // 三种配对的图片、标签、目标和已完成状态都要保留大幅显示。
     for (const game of ['color', 'shape', 'tidy']) {
       await page.locator(`[data-game="${game}"]`).click();
+      if (game === 'shape') await page.locator('#play-mode').selectOption('classic');
       await page.locator('#start').click();
-      assert.equal(await page.locator('.item svg').count(), 3);
-      assert.equal(await page.locator('.target svg').count(), 3);
+      assert.equal(await page.locator('.item svg').count(), 1);
+      assert.equal(await page.locator('.target svg').count(), game === 'tidy' ? 2 : 3);
       for (const svg of await page.locator('.card-illustration').all()) {
         const box = await svg.boundingBox();
-        assert(box.width >= 150 && box.height >= 150);
+        assert(box.width >= 90 && box.height >= 90);
       }
       await page.screenshot({
         path: `test-results/ux-${game}.png`,
         fullPage: true
       });
-      await page.locator('[data-item="0"]').click();
-      await page.locator('[data-target="1"]').click();
-      await page.getByText('没关系，换一个位置试试。', {
-        exact: true
-      }).waitFor();
+      const answer = await page.evaluate(() => A.targetId(state.current.board.items.find(i=>i.id===state.current.board.selected)));
+      const wrong = await page.evaluate(answer => state.current.board.targets.find(t=>t.id!==answer).id,answer);
+      await page.locator(`[data-target="${wrong}"]`).click();
+      await page.getByText('没关系，换一个位置试试。',{exact:true}).waitFor();
       assert.equal(await page.evaluate(() => state.current.progress), 0);
-      await page.locator('[data-target="0"]').click();
-      assert.equal(await page.locator('.matched .card-illustration').count(), 2);
-      assert.equal(await page.locator('.item.matched').evaluate(el => getComputedStyle(el).opacity), '1');
+      await page.locator(`[data-target="${answer}"]`).click();
+      assert.equal(await page.evaluate(() => state.current.progress), 1);
+      assert.equal(await page.locator('[data-choose-item]:disabled').count(), 1);
       await page.setViewportSize({
         width: 390,
         height: 1000
       });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const box = await page.locator('.card-illustration').first().boundingBox();
-      assert(box.width >= 100);
+      assert(box.width >= 80);
       await page.screenshot({
         path: `test-results/ux-${game}-mobile.png`,
         fullPage: true

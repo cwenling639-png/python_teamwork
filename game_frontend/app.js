@@ -1,25 +1,27 @@
 /* 沈研：Streamlit 自定义组件。所有图形和规则本地加载，无 CDN 或 API 密钥。 */
 'use strict';
 const E = window.GameEngine;
+const A = window.GameActivities;
 const T = window.CubeTutor;
 const GAMES = {
   cube: ['🧊', '魔方探索', '转动 · 空间'],
   color: ['🎨', '颜色分类', '观察 · 颜色'],
-  shape: ['🔷', '图形配对', '发现 · 形状'],
+  shape: ['🔷', '图形配对', '找规律 · 认轮廓'],
   memory: ['🌙', '记忆翻牌', '记忆 · 配对'],
-  tidy: ['🧺', '物品归位', '整理 · 生活']
+  tidy: ['🧺', '物品归位', '按用途 · 分一分']
 };
 const DIFFICULTIES = ['轻松', '进阶', '挑战'];
 const DESCRIPTIONS = {
   cube: '试着把魔方的六个面变成各自相同的颜色。每次只转一层，需要时可以看看提示。',
   color: '把颜色卡片放到同色区域。颜色名称也能帮你辨认。',
-  shape: '观察图形，找到和它形状相同的目标。',
+  shape: '看看图片按什么顺序重复，选出接下来的图案。也可以切换到熟悉的形状找家。',
   memory: '每次翻开两张卡片，找出相同的图案。不一样也没关系，可以慢慢记。',
-  tidy: '给物品找到自己的家。可以拖过去，也可以先点物品、再点位置。'
+  tidy: '把用途相近的物品放到同一个家。一个位置可以放好几件物品。'
 };
 let state = null,
   selected = 'cube',
   difficulty = '轻松',
+  playMode = 'pattern',
   lastTick = Date.now(),
   message = '',
   hintIds = [],
@@ -70,6 +72,7 @@ function publish() {
   state.revision = (state.revision || 0) + 1;
   state.selected = selected;
   state.difficulty = difficulty;
+  state.playMode = playMode;
   host('streamlit:setComponentValue', {
     value: JSON.parse(JSON.stringify(state)),
     dataType: 'json'
@@ -118,6 +121,7 @@ function start() {
     id: crypto.randomUUID(),
     game: selected,
     difficulty,
+    mode: selected === 'shape' ? playMode : selected === 'tidy' ? 'sorting' : 'classic',
     status: 'playing',
     started_at: now(),
     updated_at: now(),
@@ -134,6 +138,15 @@ function start() {
   stopFormula = true;
   viewBasis = null;
   r.board = selected === 'cube' ? E.scramble([2, 4, 8][level]) : selected === 'memory' ? E.memory(count) : E.matching(selected, count);
+  if (selected === 'shape' && playMode === 'pattern') {
+    r.board = A.patterns(level);
+    r.total = r.board.rounds.length;
+  }
+  if (selected === 'tidy') {
+    r.board = A.sorting(level);
+    r.total = r.board.items.length;
+  }
+  if (selected === 'memory' && level === 0) r.board.preview = true;
   lastTick = Date.now();
   message = '';
   hintIds = [];
@@ -319,7 +332,7 @@ async function turn(move, assisted = false, preview = null) {
 function doMatch(item, target, assisted = false) {
   if (!active() || busy) return;
   const r = state.current,
-    result = E.match(r.board, item, target);
+    result = r.board.kind === 'sorting' ? A.sort(r.board, item, target) : E.match(r.board, item, target);
   if (result === 'ignored') return;
   r.moves++;
   if (assisted) r.assisted_steps++;
@@ -329,7 +342,7 @@ function doMatch(item, target, assisted = false) {
   } else {
     resetHint();
     r.progress = r.board.matched.length;
-    message = '找到合适的位置了。';
+    message = r.game === 'tidy' ? `已经给${r.progress}件物品找到家了。可以接着选下一件。` : `找到合适的位置了，已完成${r.progress}个。`;
     if (r.progress === r.total) complete();
   }
   publish();
@@ -339,7 +352,7 @@ function doMatch(item, target, assisted = false) {
 function doFlip(index) {
   if (!active() || busy) return;
   const r = state.current,
-    result = E.flip(r.board, index);
+    result = r.board.preview ? 'ignored' : E.flip(r.board, index);
   if (result === 'ignored') return;
   r.moves++;
   resetHint();
@@ -358,12 +371,21 @@ function doFlip(index) {
 function hint() {
   if (!active() || busy) return;
   const r = state.current;
+  if (r.board.preview || r.board.answered) return;
   if (r.game === 'cube') {
     formulaHint();
     return;
   }
   r.hints++;
   r.hint_level = Math.min(3, r.hint_level + 1);
+  if (r.board.kind === 'pattern') {
+    const q = r.board.rounds[r.board.index];
+    if (r.board.answered) return;
+    hintIds = [q.answer];
+    message = r.hint_level === 1 ? '看金色边框的图案，再看看前面的顺序。' : `这一组“${q.rule.join('、')}”重复出现。下一张是${q.answer}。`;
+    if (r.hint_level === 3) { doPattern(q.answer, true); return; }
+    publish(); render(); return;
+  }
   if (r.game === 'memory') {
     const b = r.board,
       first = b.cards.findIndex((_, i) => !b.matched.includes(i));
@@ -383,15 +405,40 @@ function hint() {
     }
   } else {
     const item = r.board.items.find(i => !r.board.matched.includes(i.id));
+    r.board.selected = item.id;
     hintIds = [item.id];
     message = r.hint_level === 1 ? '金色边框标出了一个物品和它的位置。' : `先选“${item.label}”，再点“${item.target}”。`;
     if (r.hint_level === 3) {
-      doMatch(item.id, item.id, true);
+      doMatch(item.id, A.targetId(item), true);
       return;
     }
   }
   publish();
   render();
+}
+
+function doPattern(name, assisted = false) {
+  if (!active() || busy) return;
+  const r = state.current, result = A.answerPattern(r.board, name);
+  if (result === 'ignored') return;
+  r.moves++;
+  if (result === 'wrong') {
+    r.mistakes++;
+    message = '没关系，看看哪一组图案重复出现，再试一次。';
+  } else {
+    if (assisted) r.assisted_steps++;
+    resetHint();
+    r.progress = r.board.matched.length;
+    message = '你接上了这一组规律。准备好后再看下一题。';
+    if (r.progress === r.total) complete();
+  }
+  publish(); render();
+}
+
+function patternHTML(r) {
+  const b = r.board, q = b.rounds[b.index];
+  const groups = [q.sequence.slice(0,q.rule.length), q.sequence.slice(q.rule.length)];
+  return `<div class="pattern-board"><p class="instruction">第 ${b.index + 1} / ${r.total} 题 · 接下来是哪张图？</p><p class="small">每行从左往右看，两组图案按同样的顺序出现。</p><div class="pattern-sequence">${groups.map((group,g)=>`<div class="pattern-run" style="--rule-size:${group.length}"><span class="run-label">第${g+1}组 →</span>${group.map((name,i)=>`<div class="sequence-tile"><span class="step-number">${g*q.rule.length+i+1}</span>${GameArt.render('shape',{label:name})}<span>${esc(name)}</span></div>`).join('')}</div>`).join('')}</div><p class="pattern-question">${b.answered?'✓ 接上啦：'+esc(q.answer):'下一张：？从下面选一个'}</p><div class="pattern-options">${q.options.map(name=>`<button data-pattern="${name}" class="pattern-option ${hintIds.includes(name)?'hinted':''}" ${b.answered?'disabled':''}>${GameArt.render('shape',{label:name})}<span>${esc(name)}</span></button>`).join('')}</div>${b.answered?'<button id="next-pattern" class="primary">准备好了，下一题 →</button>':''}</div>`;
 }
 
 function cubeHTML(r) {
@@ -427,18 +474,32 @@ function cubeHTML(r) {
 
 function matchingHTML(r) {
   const b = r.board;
+  // 单张待配图片与全部目标放在一起；点目标即可完成，不依赖跨屏拖动。
+  const current = b.items.find(i => i.id === b.selected && !b.matched.includes(i.id)) || b.items.find(i => !b.matched.includes(i.id));
+  if (current) b.selected = current.id;
   const card = (item, target) => {
-    const matched = b.matched.includes(item.id),
+    const grouped = b.kind === 'sorting';
+    const members = target && grouped ? b.items.filter(i => A.targetId(i) === item.id) : [];
+    const matched = target && grouped ? members.every(i => b.matched.includes(i.id)) : b.matched.includes(item.id),
       selected = !target && b.selected === item.id;
-    const label = GameArt.label(r.game, item, target);
-    return `<button class="${target?'target':'item'} ${matched?'matched':''} ${selected?'selected':''} ${hintIds.includes(item.id)?'hinted':''}" data-${target?'target':'item'}="${item.id}" ${target?'':`draggable="${!matched}" aria-pressed="${selected}"`} ${matched?'disabled':''} aria-label="${label}${matched?'，已完成':''}">${GameArt.render(r.game,item,target)}<span class="card-label">${label}</span><span class="card-state">${matched?'✓ 已放好':selected?'已选中':''}</span></button>`;
+    const label = grouped && target ? `${item.label} · ${item.target}` : GameArt.label(r.game, item, target);
+    const hinted = target && grouped ? b.items.some(i => hintIds.includes(i.id) && A.targetId(i) === item.id) : hintIds.includes(item.id);
+    const count = target && grouped ? `${members.filter(i => b.matched.includes(i.id)).length}/${members.length} 件已放好` : '';
+    return `<button class="${target?'target':'item'} ${matched?'matched':''} ${selected?'selected':''} ${hinted?'hinted':''}" data-${target?'target':'item'}="${item.id}" ${target?'':`draggable="${!matched}" aria-pressed="${selected}"`} ${matched?'disabled':''} aria-label="${label}${matched?'，已完成':''}">${GameArt.render(r.game,item,target)}<span class="card-label">${label}</span><span class="card-state">${count || (matched?'✓ 已放好':selected?'已选中':'')}</span></button>`;
   };
-  return `<p class="instruction matching-instruction">先点一张图片，再点它的位置。也可以直接拖过去。</p><div class="matching-grid"><div><p class="column-title">① 选一张图片</p><div class="items">${b.items.map(i=>card(i,false)).join('')}</div></div><div><p class="column-title">② 找到它的位置</p><div class="targets">${b.targets.map(i=>card(i,true)).join('')}</div></div></div>`;
+  return `<div class="compact-matching"><p class="instruction matching-instruction">当前图片已选中，点一下它要去的位置就好。</p><div class="item-picker" aria-label="切换待配图片">${b.items.map((i,n)=>`<button data-choose-item="${i.id}" aria-pressed="${b.selected===i.id}" ${b.matched.includes(i.id)?'disabled':''}>${b.matched.includes(i.id)?'✓':n+1} ${esc(GameArt.label(r.game,i))}</button>`).join('')}</div><div class="matching-workbench"><div class="current-item"><p class="column-title">这张图片要去哪里？</p>${current?card(current,false):''}<span class="small">也可以拖动图片 →</span></div><div class="nearby-targets"><p class="column-title">点一个位置，放好后自动换下一张</p><div class="targets">${b.targets.map(i=>card(i,true)).join('')}</div></div></div></div>`;
 }
 
 function memoryHTML(r) {
   const b = r.board;
-  return `<p class="instruction">翻开两张卡片，找到相同的图案。</p><div class="memory-grid">${b.cards.map((c,i)=>{const open=b.open.includes(i)||b.matched.includes(i)||(r.hint_level===2&&hintIds.includes(i));return `<button class="memory-card ${open?'open':''} ${b.matched.includes(i)?'matched':''} ${hintIds.includes(i)?'hinted':''}" data-card="${i}" aria-label="第${i+1}张卡片${open?'，'+c.icon:'，未翻开'}" ${b.matched.includes(i)||b.open.includes(i)?'disabled':''}>${open?c.icon:'✦'}</button>`;}).join('')}</div>${b.open.length===2?'<div style="text-align:center;margin-top:16px"><button id="cover">盖回卡片，继续寻找</button></div>':''}`;
+  const names = ['苹果', '皮球', '书本', '鞋子', '积木', '牙刷'];
+  return `<p class="instruction">${b.preview?'先看看图片的位置。记好了再开始，不赶时间。':'翻开两张卡片，找到相同的图案。'}</p>${b.preview?'<button id="memory-ready" class="primary">记好了，开始翻牌</button>':''}<div class="memory-grid">${b.cards.map((c,i)=>{const open=b.preview||b.open.includes(i)||b.matched.includes(i)||(r.hint_level===2&&hintIds.includes(i));const name=names[c.pair];return `<button class="memory-card ${open?'open':''} ${b.matched.includes(i)?'matched':''} ${hintIds.includes(i)?'hinted':''}" data-card="${i}" aria-label="第${i+1}张卡片${open?'，'+name:'，未翻开'}" ${b.preview||b.matched.includes(i)||b.open.includes(i)?'disabled':''}>${open?GameArt.render('tidy',{label:name})+'<span>'+name+'</span>':'<span class="card-back">✦</span><span class="small">'+(i+1)+'</span>'}</button>`;}).join('')}</div>${b.open.length===2?'<div style="text-align:center;margin-top:16px"><button id="cover">盖回卡片，继续寻找</button></div>':''}`;
+}
+
+function resultHTML(r) {
+  const done = r.status === 'completed';
+  const praise = {cube:'你让六个面重新变成同色，完成了一次空间探索。',color:'你给不同颜色找到了合适的位置。',shape:r.mode === 'pattern'?'你发现了图片重复的规律。':'你辨认出了不同形状的轮廓。',memory:'你记住了图片的位置，找到了全部伙伴。',tidy:'你按用途整理好了物品，每件东西都有自己的家。'};
+  return `<div class="result"><div class="result-badge" aria-hidden="true">${done?'🌿':'☁️'}</div><span class="eyebrow">${esc(GAMES[r.game][1])} · ${esc(r.difficulty)}</span><h2>${done?'完成这一站啦':'这一局已经结束'}</h2><p>${done?praise[r.game]:'休息也是探索的一部分，想玩的时候再来。'}</p>${done?`<p class="completion-note">${r.assisted_steps?'这次和演示一起完成了。下次也可以按自己的节奏尝试。':r.mistakes?'你愿意再试一次，并找到了方法。':r.hints?'你借助提示找到了方法。需要帮助也没关系。':'谢谢你的耐心探索。'}</p>`:''}<div class="result-actions"><button id="start" class="primary">再玩一次</button>${done&&DIFFICULTIES.indexOf(r.difficulty)<2?'<button id="next-level">试试下一难度</button>':''}<button id="another-game">换个游戏</button><button id="rest-game" class="quiet">先休息一下</button></div><details class="run-details"><summary>查看本局记录</summary><p>有效时间 ${Math.floor(r.active_ms/1000)} 秒 · 操作 ${r.moves} 次 · 提示 ${r.hints} 次 · 演示 ${r.assisted_steps} 步</p></details></div>`;
 }
 
 function render() {
@@ -449,15 +510,15 @@ function render() {
     finished = r && ['completed', 'exited'].includes(r.status);
   let content = '';
   if (!r) {
-    content = `<div class="intro"><div class="big">${GAMES[selected][0]}</div><h2>${GAMES[selected][1]}</h2><p>${DESCRIPTIONS[selected]}</p><span class="pill">${difficulty} · ${selected==='cube'?[2,4,8][DIFFICULTIES.indexOf(difficulty)]+' 步打乱':[3,4,6][DIFFICULTIES.indexOf(difficulty)]+(selected==='memory'?' 对卡片':' 个目标')}</span><br><button class="primary" id="start">开始探索 →</button></div>`;
+    content = `<div class="intro"><div class="big">${GAMES[selected][0]}</div><h2>${GAMES[selected][1]}</h2><p>${selected==='shape'&&playMode==='classic'?'观察生活中的图形，把图片放到相同形状的底板上。':DESCRIPTIONS[selected]}</p><span class="pill">${difficulty} · ${A.description(selected,DIFFICULTIES.indexOf(difficulty),playMode)}</span><br><button class="primary" id="start">开始探索 →</button></div>`;
   } else if (finished) {
-    content = `<div class="result"><div style="font-size:40px">${r.status==='completed'?'🌿':'☁️'}</div><h2>${r.status==='completed'?'完成这一站啦':'这一局已经结束'}</h2><p>${r.status==='completed'?'谢谢你的耐心探索。':'休息也是探索的一部分，想玩的时候再来。'}<br>有效时间 ${Math.floor(r.active_ms/1000)} 秒 · 操作 ${r.moves} 次 · 提示 ${r.hints} 次 · 演示 ${r.assisted_steps} 步</p><button id="start" class="primary">再玩一次</button></div>`;
+    content = resultHTML(r);
   } else if (r.status === 'paused') {
     content = '<div class="paused"><span style="font-size:42px">☁️</span><h2>休息一下，没关系</h2><p class="small">计时已暂停。准备好后再继续。</p><button class="primary" id="resume">继续探索</button></div>';
   } else {
-    content = `<div class="statusbar"><span><strong id="timer">${Math.floor(r.active_ms/1000)}</strong> 秒</span><span><strong>${r.moves}</strong> 次操作</span><span><strong>${r.hints}</strong> 次提示</span><span class="pill">${r.game==='cube'?'目标：六面同色':r.progress+' / '+r.total+' 已完成'}</span></div><div class="progress"><span style="width:${r.progress/r.total*100}%"></span></div>${r.game==='cube'?cubeHTML(r):r.game==='memory'?memoryHTML(r):matchingHTML(r)}<div class="feedback" role="status" aria-live="polite">${esc(message)}</div><div class="support"><div class="actions"><button id="${r.game==='cube'?'unused-cube-hint':'hint'}" ${r.game==='cube'?'hidden':''}>${r.game==='cube'?(planning?'正在准备…':'💡 提示一个公式'):['💡 看看提示','💡 告诉我怎么做','💡 演示一步','💡 看看提示'][r.hint_level]}</button></div><span class="small">${r.game==='cube'?'一次学一组公式，随时可以停下来。':'可以慢慢来，没有倒计时。'}</span></div>`;
+    content = `<div class="statusbar"><span><strong id="timer">${Math.floor(r.active_ms/1000)}</strong> 秒</span><span><strong>${r.moves}</strong> 次操作</span><span><strong>${r.hints}</strong> 次提示</span><span class="pill">${r.game==='cube'?'目标：六面同色':r.progress+' / '+r.total+' 已完成'}</span></div><div class="progress"><span style="width:${r.progress/r.total*100}%"></span></div>${r.game==='cube'?cubeHTML(r):r.game==='memory'?memoryHTML(r):r.board.kind==='pattern'?patternHTML(r):matchingHTML(r)}<div class="feedback" role="status" aria-live="polite">${esc(message)}</div><div class="support"><div class="actions"><button id="${r.game==='cube'?'unused-cube-hint':'hint'}" ${r.game==='cube'?'hidden':''} ${r.board.preview||r.board.answered?'disabled':''}>${r.game==='cube'?(planning?'正在准备…':'💡 提示一个公式'):['💡 看看提示','💡 告诉我怎么做','💡 演示一步','💡 看看提示'][r.hint_level]}</button></div><span class="small">${r.game==='cube'?'一次学一组公式，随时可以停下来。':'可以慢慢来，没有倒计时。'}</span></div>`;
   }
-  app.innerHTML = `<div class="shell"><div class="hero"><div><div class="eyebrow">STARTRACK · EXPLORE AT YOUR PACE</div><h1>每一次尝试，都是新发现</h1><p>选一颗喜欢的星球，从一个小小的挑战开始。</p></div><div class="orbit" aria-hidden="true">🪐</div></div><nav class="game-tabs" aria-label="选择游戏">${Object.entries(GAMES).map(([id,g])=>`<button class="game-tab ${selected===id?'active':''}" data-game="${id}" aria-pressed="${selected===id}"><span class="icon">${g[0]}</span><span class="name">${g[1]}</span><span class="tag">${g[2]}</span></button>`).join('')}</nav><div class="toolbar"><label>探索难度 <select id="difficulty" ${isRunning?'disabled':''}>${DIFFICULTIES.map(d=>`<option ${d===difficulty?'selected':''}>${d}</option>`).join('')}</select></label><div class="actions">${isRunning?`<button id="pause">${r.status==='paused'?'继续':'暂停一下'}</button><button id="exit" class="quiet danger">结束这一局</button>`:'<span class="small">不赶时间，也不需要比较</span>'}</div></div><section class="play-area" aria-label="游戏区域">${content}</section><p class="footer">课堂演示作品 · 游戏记录用于回顾操作过程，不用于诊断或评价儿童能力。</p></div>`;
+  app.innerHTML = `<div class="shell"><div class="hero"><div><div class="eyebrow">STARTRACK · EXPLORE AT YOUR PACE</div><h1>每一次尝试，都是新发现</h1><p>选一颗喜欢的星球，从一个小小的挑战开始。</p></div><div class="orbit" aria-hidden="true">🪐</div></div><nav class="game-tabs" aria-label="选择游戏">${Object.entries(GAMES).map(([id,g])=>`<button class="game-tab ${selected===id?'active':''}" data-game="${id}" aria-pressed="${selected===id}"><span class="icon">${g[0]}</span><span class="name">${g[1]}</span><span class="tag">${g[2]}</span></button>`).join('')}</nav><div class="toolbar"><label>探索难度 <select id="difficulty" ${isRunning?'disabled':''}>${DIFFICULTIES.map(d=>`<option ${d===difficulty?'selected':''}>${d}</option>`).join('')}</select></label>${selected==='shape'?`<label>探索玩法 <select id="play-mode" ${isRunning?'disabled':''}><option value="pattern" ${playMode==='pattern'?'selected':''}>图形规律</option><option value="classic" ${playMode==='classic'?'selected':''}>形状找家</option></select></label>`:''}<div class="actions">${isRunning?`<button id="pause">${r.status==='paused'?'继续':'暂停一下'}</button><button id="exit" class="quiet danger">结束这一局</button>`:'<span class="small">不赶时间，也不需要比较</span>'}</div></div><p class="level-guide">${A.description(selected,DIFFICULTIES.indexOf(difficulty),playMode)} · 难度可以自己选</p><section class="play-area" aria-label="游戏区域">${content}</section><p class="footer">课堂演示作品 · 游戏记录用于回顾操作过程，不用于诊断或评价儿童能力。</p></div>`;
   bind();
   requestAnimationFrame(resize);
 }
@@ -474,6 +535,34 @@ function bind() {
     render();
   };
   on('start', start);
+  const modeSelect = document.getElementById('play-mode');
+  if (modeSelect) modeSelect.onchange = e => {
+    playMode = e.target.value; publish(); render();
+  };
+  on('next-level', () => {
+    difficulty = DIFFICULTIES[Math.min(2, DIFFICULTIES.indexOf(state.current.difficulty) + 1)];
+    selectGame(selected);
+  });
+  on('another-game', () => {
+    const ids = Object.keys(GAMES);
+    selectGame(ids[(ids.indexOf(selected) + 1) % ids.length]);
+  });
+  on('rest-game', () => {
+    selectGame(selected);
+    const intro = document.querySelector('.intro');
+    if (intro) intro.insertAdjacentHTML('afterbegin', '<p role="status" class="rest-note">可以休息了。想继续的时候，再点开始。</p>');
+    resize();
+  });
+  on('next-pattern', () => {
+    if (!active() || !A.nextPattern(state.current.board)) return;
+    resetHint(); message = ''; publish(); render();
+  });
+  document.querySelectorAll('[data-pattern]').forEach(b => b.onclick = () => doPattern(b.dataset.pattern));
+  on('memory-ready', () => {
+    if (!active()) return;
+    state.current.board.preview = false;
+    message = '先翻开一张，再找它的伙伴。'; publish(); render();
+  });
   on('hint', hint);
   on('demo-step', () => {
     if (!active() || busy || formulaPlaying) return;
@@ -511,7 +600,7 @@ function bind() {
     b.onclick = () => {
       if (!active()) return;
       state.current.board.selected = Number(b.dataset.item);
-      message = '已选中卡片，再点右边的位置。';
+      message = '已选中图片，点一下目标位置就好。';
       publish();
       render();
     };
@@ -519,6 +608,11 @@ function bind() {
       e.dataTransfer.setData('text/plain', b.dataset.item);
       e.dataTransfer.effectAllowed = 'move';
     };
+  });
+  document.querySelectorAll('[data-choose-item]').forEach(b => b.onclick = () => {
+    if (!active()) return;
+    state.current.board.selected = Number(b.dataset.chooseItem);
+    resetHint(); message = '已换好图片，选一个位置吧。'; publish(); render();
   });
   document.querySelectorAll('[data-target]').forEach(b => {
     b.onclick = () => {
@@ -698,7 +792,7 @@ window.addEventListener('message', event => {
     }
 
     difficulty = state.current?.difficulty || state.difficulty || '轻松';
-
+    playMode = (state.current?.game === 'shape' ? state.current.mode : null) || state.playMode || 'pattern';
     if (state.current?.status === 'playing') {
       state.current.status = 'paused';
       message = '已暂停，准备好后继续。';

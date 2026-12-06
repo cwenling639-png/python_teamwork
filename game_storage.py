@@ -45,7 +45,8 @@ def save_run(run, player_id, path=None):
     details = json.dumps({"hint_level": run.get("hint_level", 0),
                           "exit_reason": run.get("exit_reason", ""),
                           "progress": run.get("progress", 0),
-                          "total": run.get("total", 0)}, ensure_ascii=False)
+                          "total": run.get("total", 0),
+                          "mode": run.get("mode", "classic")}, ensure_ascii=False)
     conn = connect(path)
     try:
         with conn:

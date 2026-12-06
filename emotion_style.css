@@ -1,0 +1,26 @@
+.st-key-emotion_shell { color: #294a40; }
+.st-key-emotion_shell .emotion-hero { display:flex; align-items:center; justify-content:space-between; gap:24px; border:1px solid #dce5db; border-radius:26px; padding:28px 36px; }
+.st-key-emotion_shell .emotion-hero h2 { font-size:32px; color:#294a40; margin:10px 0 16px; padding:0; }
+.st-key-emotion_shell .emotion-hero p { font-size:17px; line-height:1.8; color:#51695d; }
+.st-key-emotion_shell .emotion-eyebrow { font-size:11px; letter-spacing:.18em; color:#657e70; }
+.st-key-emotion_shell .weather-label { display:inline-block; padding:7px 16px; border-radius:24px; background:#ffffffa6; font-size:14px; color:#415f51; }
+.st-key-emotion_shell .weather-art { width:230px; height:190px; flex-shrink:0; }
+.st-key-emotion_shell .weather-choice-art { max-width:170px; margin:0 auto; }
+.st-key-emotion_shell .weather-choice-art img { display:block; height:110px !important; width:100%; }
+.st-key-emotion_shell .scene-art { max-width:260px; margin:auto; }
+.st-key-emotion_shell .expression-card { background:#edf3e9; border:1px solid #d4e1cf; padding:24px 28px; border-radius:20px; margin:12px 0 20px; }
+.st-key-emotion_shell .expression-card span { color:#607766; font-size:14px; }
+.st-key-emotion_shell .expression-card p { font-size:24px; line-height:1.7; color:#294a40; margin:10px 0 0; overflow-wrap:anywhere; }
+.st-key-emotion_shell button { min-height:48px; border-radius:12px; }
+.st-key-emotion_cards button p { font-size:17px; }
+.st-key-emotion_shell button[kind="primary"] { background:#356b58; border-color:#356b58; color:white; }
+.st-key-emotion_shell [data-baseweb="tab-list"] { gap:26px; }
+.st-key-emotion_shell [data-baseweb="tab"] { font-size:17px; }
+.st-key-emotion_shell h3 { font-size:22px; color:#294a40; }
+@media(max-width:640px) {
+  .st-key-emotion_shell .emotion-hero { padding:22px; gap:8px; }
+  .st-key-emotion_shell .emotion-hero h2 { font-size:25px; }
+  .st-key-emotion_shell .weather-art { width:100px; height:100px; }
+  .st-key-emotion_shell .weather-choice-art img { height:85px !important; }
+  .st-key-emotion_shell .expression-card p { font-size:20px; }
+}
