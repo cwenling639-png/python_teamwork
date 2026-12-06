@@ -69,7 +69,7 @@ def init_simulation():
 
 def show_personas():
 
-    st.markdown("## 👥 虚拟用户画像")
+    st.markdown("### 虚拟用户画像")
 
     st.write("选择不同的虚拟人物，模拟不同的兴趣偏好和使用需求。")
 
@@ -101,7 +101,7 @@ def show_test_form(person_name):
 
     info = PERSONAS[person_name]
 
-    st.markdown(f"## 🧪 {person_name}的模拟测试")
+    st.markdown(f"### {person_name}的模拟测试")
 
     st.info(
         f"人物类型：{info['type']}\n\n"
@@ -168,7 +168,7 @@ def show_test_form(person_name):
 
         submitted = st.form_submit_button(
             "提交本次测试记录",
-            use_container_width=True
+            width="stretch"
         )
 
         if submitted:
@@ -203,7 +203,7 @@ def show_test_form(person_name):
 
 def show_report():
 
-    st.markdown("## 📊 模拟测试报告")
+    st.markdown("### 模拟测试报告")
 
     records = st.session_state["simulation_records"]
 
@@ -294,17 +294,8 @@ def show_simulation():
 
     init_simulation()
 
-    st.title("🧪 用户模拟测试中心")
-
-    st.write(
-        "通过不同虚拟用户画像，模拟不同使用需求下的系统体验，"
-        "发现问题并为项目优化提供参考。"
-    )
-
-    st.divider()
-
     tab1, tab2, tab3 = st.tabs(
-        ["👥 人物画像", "📝 开始测试", "📊 测试报告"]
+        ["人物画像", "开始测试", "测试报告"]
     )
 
     with tab1:

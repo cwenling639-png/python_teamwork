@@ -82,10 +82,6 @@ def open_game(game_id):
 # 展示推荐页面
 def show_recommendation():
 
-    st.title("🌟 智能兴趣推荐")
-    st.write("根据你的兴趣，发现更多有趣的小游戏吧！")
-    st.divider()
-
     all_interests = [
         "魔方", "空间", "逻辑",
         "颜色", "分类",
@@ -103,7 +99,7 @@ def show_recommendation():
     # 尚未确认兴趣时，显示选择区域
     if not st.session_state["interests_confirmed"]:
 
-        st.subheader("🎨 选择你的兴趣")
+        st.subheader("你喜欢什么？")
 
         interests = st.multiselect(
             "你喜欢哪些内容？",
@@ -156,7 +152,7 @@ def show_recommendation():
     results = st.session_state.get("recommendation_results", [])
 
     if results:
-        st.subheader("✨ 为你推荐")
+        st.subheader("为你推荐")
 
         for index, game in enumerate(results, 1):
 

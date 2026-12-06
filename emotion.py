@@ -201,7 +201,7 @@ def show_emotion():
     with st.container(key='emotion_shell'):
         mood = st.session_state.get('emotion_weather_choice')
         weather, _, background = WEATHER.get(mood, ('等你来发现', '', '#edf2e9'))
-        st.html(f'<section class="emotion-hero" style="background:{background}"><div><div class="emotion-eyebrow">MY LITTLE WEATHER</div><h2>心情也有自己的天气</h2><p>晴天、雨天，都可以。<br>这里没有正确答案，我们慢慢说。</p><span class="weather-label">{escape(weather)}{(" · " + escape(mood)) if mood else ""}</span></div><div class="weather-art">{image_tag(weather_svg(mood), weather)}</div></section>')
+        st.html(f'<section class="emotion-hero" style="background:{background}"><div><h2>心情也有自己的天气</h2><p>晴天、雨天，都可以。<br>这里没有正确答案，我们慢慢说。</p><span class="weather-label">{escape(weather)}{(" · " + escape(mood)) if mood else ""}</span></div><div class="weather-art">{image_tag(weather_svg(mood), weather)}</div></section>')
         st.caption('天气是一种表达方式。每个人的感受都不同，你可以选“说不清”。')
         notebook = st.text_input('我的记录本', value='我的记录本', max_chars=40, key='emotion_notebook', help='同一个名字的记录保存在一起。切换名字可查看另一个记录本。').strip()
         tabs = st.tabs(['表达此刻', '心情足迹'])

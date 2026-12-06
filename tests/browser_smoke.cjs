@@ -20,7 +20,7 @@ const fs = require('node:fs');
   page.on('pageerror', e => errors.push(e.message));
   try {
     await page.goto(process.env.TEST_URL || 'http://127.0.0.1:8501');
-    await page.getByText('兴趣探索', {
+    await page.getByRole('radiogroup', {name:'探索导航'}).getByText('兴趣探索', {
       exact: true
     }).click();
     const f = page.frameLocator('iframe[title="game.startrack_games"]');
@@ -122,16 +122,16 @@ const fs = require('node:fs');
     await page.getByText('首页', {
       exact: true
     }).click();
-    await page.getByText('选择左侧导航栏，进入你想体验的功能。', {
+    await page.getByText('今天，想探索什么？', {
       exact: true
     }).waitFor();
-    await page.getByText('兴趣探索', {
+    await page.getByRole('radiogroup', {name:'探索导航'}).getByText('兴趣探索', {
       exact: true
     }).click();
     await f.getByRole('heading', {
       name: '这一局已经结束'
     }).waitFor();
-    await page.getByText('📋 查看与导出游戏记录', {
+    await page.getByText('查看与导出游戏记录', {
       exact: true
     }).click();
     await page.getByRole('button', {

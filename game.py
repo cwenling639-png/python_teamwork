@@ -49,8 +49,6 @@ def leave_game():
 
 
 def show_game():
-    st.subheader("🪐 兴趣探索")
-    st.caption("沈研 · 魔方互动与小游戏｜按照自己的节奏探索，随时可以暂停或结束。")
     state = st.session_state.setdefault(_STATE, {"version": 1, "current": None, "history": []})
     preferred = st.session_state.pop("selected_game", "")
     value = _component(saved_state=state, preferred=preferred, key="shenyan_games", default=None)
@@ -69,7 +67,7 @@ def show_game():
         if run["status"] == "completed":
             played.add(GAME_NAMES[run["game"]])
     st.session_state["played_games"] = sorted(played)
-    with st.expander("📋 查看与导出游戏记录"):
+    with st.expander("查看与导出游戏记录"):
         st.caption("展示本机最近 200 局匿名演示记录。时长不包含暂停和切到后台的时间。")
         st.caption("直接关闭或刷新浏览器时，最近一局可能保留为“进行中／未结束”；这不代表已完成。")
         if not records:
@@ -81,6 +79,6 @@ def show_game():
                 "操作次数": r["moves"], "不匹配次数": r["mistakes"],
                 "提示次数": r["hints"], "演示步数": r["assisted_steps"],
                 "开始时间（UTC）": r["started_at"],
-            } for r in records], use_container_width=True, hide_index=True)
+            } for r in records], width="stretch", hide_index=True)
             st.download_button("下载游戏记录 CSV", export_csv(records),
                                "星轨嘉年华_游戏记录.csv", "text/csv", key="games_csv")

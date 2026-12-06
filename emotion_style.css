@@ -1,10 +1,10 @@
 .st-key-emotion_shell { color: #294a40; }
-.st-key-emotion_shell .emotion-hero { display:flex; align-items:center; justify-content:space-between; gap:24px; border:1px solid #dce5db; border-radius:26px; padding:28px 36px; }
-.st-key-emotion_shell .emotion-hero h2 { font-size:32px; color:#294a40; margin:10px 0 16px; padding:0; }
+.st-key-emotion_shell .emotion-hero { display:flex; align-items:center; justify-content:space-between; gap:24px; border:1px solid #dce5db; border-radius:18px; padding:20px 28px; }
+.st-key-emotion_shell .emotion-hero h2 { font-size:26px; color:#294a40; margin:10px 0 16px; padding:0; }
 .st-key-emotion_shell .emotion-hero p { font-size:17px; line-height:1.8; color:#51695d; }
 .st-key-emotion_shell .emotion-eyebrow { font-size:11px; letter-spacing:.18em; color:#657e70; }
 .st-key-emotion_shell .weather-label { display:inline-block; padding:7px 16px; border-radius:24px; background:#ffffffa6; font-size:14px; color:#415f51; }
-.st-key-emotion_shell .weather-art { width:230px; height:190px; flex-shrink:0; }
+.st-key-emotion_shell .weather-art { width:180px; height:140px; flex-shrink:0; }
 .st-key-emotion_shell .weather-choice-art { max-width:170px; margin:0 auto; }
 .st-key-emotion_shell .weather-choice-art img { display:block; height:110px !important; width:100%; }
 .st-key-emotion_shell .scene-art { max-width:260px; margin:auto; }

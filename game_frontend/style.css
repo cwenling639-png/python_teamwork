@@ -1,7 +1,7 @@
 :root {
     font-family: 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
     color: #24483f;
-    background: #fcfbf7;
+    background: #fafbf8;
     font-synthesis: none;
     color-scheme: light
 }
@@ -94,8 +94,9 @@ button:disabled {
 }
 
 .shell {
-    padding: 24px;
-    border: 1px solid #e3e8df;
+    padding: 20px;
+    background: #f2f6f0;
+    border: 1px solid #d7e1da;
     border-radius: 20px;
     overflow: hidden
 }
@@ -140,7 +141,7 @@ button:disabled {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 10px;
-    margin: 24px 0
+    margin: 0 0 20px
 }
 
 .game-tab {
@@ -169,7 +170,7 @@ button:disabled {
 }
 
 .game-tab.active {
-    background: #eaf2e9;
+    background: #deebe1;
     border: 2px solid #5e8d73;
     padding: 15px 7px
 }
@@ -767,3 +768,5 @@ select {
   .pattern-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .run-label { font-size:10px; }
 }
+
+@media(max-width:650px){.pattern-sequence{flex-wrap:wrap}.sequence-tile{flex:0 1 calc(33.33% - 6px);min-width:0}.game-tabs{margin-top:0}}

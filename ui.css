@@ -1,0 +1,46 @@
+/* 只选取我们命名的容器和组件。导航仍是可用方向键操作的原生单选。 */
+.orbit-brand {display:flex; align-items:center; gap:13px; padding:6px 0 30px; border-bottom:1px solid #d4dfd5}
+.orbit-brand i,.station-mark,.entry i {display:grid; place-items:center; flex:none; border-radius:14px}
+.orbit-brand i {width:48px; height:48px; background:#326655; color:#fff7d7}
+.orbit-brand img {width:35px}
+.orbit-brand strong,.orbit-brand small {display:block}
+.orbit-brand strong {font-size:22px; letter-spacing:.04em}
+.orbit-brand small {font-size:11px; letter-spacing:.21em; color:#4f705f; margin-top:2px}
+.st-key-orbit_nav {margin-top:14px}
+.st-key-orbit_nav [role="radiogroup"] {gap:6px; width:100%}
+.st-key-orbit_nav [role="radiogroup"] label {display:flex; align-items:center; gap:12px; padding:10px 14px; margin:0; width:100%; min-height:46px; border-radius:10px; color:#435b51; position:relative}
+.st-key-orbit_nav [role="radiogroup"] label::before {content:""; flex:0 0 21px; height:21px; background-size:contain; background-repeat:no-repeat}
+.st-key-orbit_nav [role="radiogroup"] label:has(input:checked) {background:#d9e8de; color:#1d5142; font-weight:700; box-shadow:inset 3px 0 #38745c}
+.st-key-orbit_nav [role="radiogroup"] label:hover {background:#e3ece4}
+.st-key-orbit_nav label:has(input:focus-visible) {outline:2px solid #276959; outline-offset:-2px}
+.st-key-orbit_nav [role="radiogroup"] label > div > div:first-child:not(:has(p)) {display:none}
+.st-key-orbit_content {max-width:1160px; margin:0 auto; gap:1.15rem}
+.st-key-orbit_content button:not([role="tab"]) {min-height:44px}
+.st-key-orbit_hero {border:1px solid #d2e1d4; border-radius:23px; padding:clamp(24px,4vw,56px); gap:20px; overflow:hidden;
+  background:url("HERO_ART") right bottom / auto 100% no-repeat,linear-gradient(110deg,#eff4e9,#dce9e0)}
+.hero-copy h1,.station-head h1,.entry h3 {padding:0; color:#244a3c; line-height:1.25}
+.hero-copy h1 {font-size:clamp(29px,3vw,46px); letter-spacing:-.035em; margin:0 0 15px}
+.hero-copy p,.station-head p,.entry p {color:#4a6458; line-height:1.75; margin:0}
+.st-key-orbit_hero button {padding-inline:22px}
+.st-key-orbit_content:has(.hero-copy) h2 {font-size:24px; padding:12px 0 0}
+.st-key-orbit_content [class*="st-key-station_"] {background:#fff; padding:clamp(16px,2vw,26px); height:100%; box-shadow:0 3px 12px #25493707; gap:14px}
+.entry i,.station-mark {width:48px; height:48px; color:#356c56; background:#e6efe5}
+.entry img,.station-mark img {width:27px; height:27px}
+.entry.weather i {background:#fcf0d9; color:#855c26}
+.entry.house i {background:#e5edf1; color:#4a6977}
+.entry h3 {font-size:21px; margin:17px 0 6px}
+.entry p {min-height:3.5em; font-size:15px}
+.st-key-orbit_content [class*="st-key-station_"] button {border-color:#d5e1d8; color:#285b48; background:#f7faf6}
+.station-head {display:flex; gap:16px; align-items:center; padding:0 0 22px; border-bottom:1px solid #d8e1d9}
+.station-head h1 {font-size:clamp(26px,3vw,36px); margin:0 0 6px}
+.st-key-recommend_panel {max-width:800px; background:white; padding:clamp(16px,3vw,36px)}
+@media(max-width:1150px) and (min-width:641px) {.st-key-orbit_hero {background-size:auto 78%,cover; background-position:right -65px bottom,center}.hero-copy p {max-width:60%}}
+@media(max-width:640px) {
+  .st-key-orbit_hero {padding:22px 19px 95px; background-size:228px auto,cover; border-radius:16px}
+  .hero-copy p {font-size:15px}.hero-copy br {display:none}
+  .entry {display:grid; grid-template-columns:48px 1fr; gap:2px 12px; align-items:center}
+  .entry i {grid-row:span 2}.entry h3 {margin:0}.entry p {min-height:0}.station-head {align-items:flex-start}
+}
+@media(prefers-reduced-motion:reduce) {.st-key-orbit_content *, .st-key-orbit_nav * {scroll-behavior:auto!important; transition:none!important; animation:none!important}}
+
+.st-key-orbit_nav [role="radiogroup"] > * {width:100%}

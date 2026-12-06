@@ -11,7 +11,7 @@ const fs = require('node:fs');
   fs.mkdirSync('test-results',{recursive:true});
   try {
     await page.goto(process.env.TEST_URL || 'http://127.0.0.1:8503');
-    await page.getByText('兴趣探索',{exact:true}).click();
+    await page.getByRole('radiogroup', {name:'探索导航'}).getByText('兴趣探索',{exact:true}).click();
     const f=page.frameLocator('iframe[title="game.startrack_games"]');
     await f.locator('#start').waitFor();
     for(const level of ['轻松','进阶','挑战']) {
@@ -85,7 +85,7 @@ const fs = require('node:fs');
     }
     await page.screenshot({path:'test-results/dec06-phone-complete.png'});
     await page.setViewportSize({width:1280,height:800});
-    await page.getByText('心情星球',{exact:true}).click();
+    await page.getByRole('radiogroup', {name:'探索导航'}).getByText('心情星球',{exact:true}).click();
     const notebook='浏览器验收-'+Date.now();
     await page.getByRole('textbox',{name:'我的记录本',exact:true}).fill(notebook);
     await page.getByRole('textbox',{name:'我的记录本',exact:true}).press('Tab');
@@ -106,7 +106,7 @@ const fs = require('node:fs');
     await page.locator('.expression-card').scrollIntoViewIfNeeded();
     await page.screenshot({path:'test-results/dec06-expression.png'});
     await page.reload();
-    await page.getByText('心情星球',{exact:true}).click();
+    await page.getByRole('radiogroup', {name:'探索导航'}).getByText('心情星球',{exact:true}).click();
     await page.getByRole('textbox',{name:'我的记录本',exact:true}).fill(notebook);
     await page.getByRole('textbox',{name:'我的记录本',exact:true}).press('Tab');
     await page.getByRole('tab',{name:'心情足迹',exact:true}).click();

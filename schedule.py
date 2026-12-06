@@ -218,6 +218,8 @@ STATUS_TEXT = {
 
 _CSS = """
 <style>
+.st-key-orbit_content [class*="st-key-life_scene_"] {background:white; padding:16px;}
+.st-key-orbit_content [class*="st-key-life_scene_"] img {width:100%; height:clamp(140px,16vw,190px); object-fit:contain; background:#f2f5ee; border-radius:12px;}
 .planet-grid {
     display: flex;
     flex-direction: column;
@@ -229,11 +231,11 @@ _CSS = """
     display: flex;
     align-items: center;
     gap: 14px;
-    background: linear-gradient(135deg,#fdf7ff,#eef4ff);
-    border: 1px solid #e2d8ff;
+    background: #f7f9f5;
+    border: 1px solid #d7e1da;
     border-radius: 16px;
     padding: 12px 16px;
-    box-shadow: 0 3px 10px rgba(110,80,190,.08);
+    box-shadow: 0 2px 6px rgba(45,74,59,.05);
 }
 
 .planet-card.done {
@@ -252,12 +254,12 @@ _CSS = """
 .planet-title {
     font-weight: 700;
     font-size: 17px;
-    color: #3b2f63;
+    color: #254a3b;
 }
 
 .planet-sub {
     font-size: 13px;
-    color: #7a7196;
+    color: #52685c;
     margin-top: 4px;
 }
 
@@ -265,7 +267,7 @@ _CSS = """
     margin-left: auto;
     font-size: 13px;
     font-weight: 600;
-    color: #5f3fb0;
+    color: #336953;
     white-space: nowrap;
 }
 
@@ -579,7 +581,7 @@ def _speak_button(text, label="🔊 语音"):
       <button onclick="speakNow()" style="
         border:none;
         background:#efe8ff;
-        color:#5f3fb0;
+        color:#336953;
         border-radius:10px;
         padding:6px 12px;
         cursor:pointer;
@@ -694,7 +696,7 @@ def _select_scene(scene):
 def show_scene_map():
     """展示带图片的生活场景地图。"""
 
-    st.subheader("🗺️ 生活场景地图")
+    st.subheader("想去哪个场景？")
     st.caption("选择一个场景，看看有哪些日常活动可以探索。")
 
     activities = st.session_state["_sch_scene_activities"]
@@ -705,49 +707,21 @@ def show_scene_map():
 
         scene_activities = activities.get(scene, [])
 
-        with cols[index % 2]:
-
+        with cols[index % 2].container(border=True, key=f"life_scene_{index}"):
             image_path = _scene_image_path(scene)
-
-            
-
-            # 显示场景图片
             if image_path.exists():
-                st.image(
-    str(image_path),
-    width=200
-)
+                st.image(str(image_path), width="stretch")
             else:
-                st.markdown(
-                    f"<div style='font-size:64px;text-align:center;"
-                    f"background:{info['color']};padding:35px;"
-                    f"border-radius:16px'>{info['icon']}</div>",
-                    unsafe_allow_html=True,
-                )
-
-            # 场景名称
-            st.markdown(
-                f"<div style='font-size:24px;font-weight:700;"
-                f"color:#443568;margin-top:8px'>{scene}</div>",
-                unsafe_allow_html=True,
-            )
-
-            # 场景介绍
-            st.markdown(
-                f"<div style='font-size:16px;color:#766b91;"
-                f"margin:5px 0 10px'>{info['description']}</div>",
-                unsafe_allow_html=True,
-            )
-
-            st.caption(
-                f"预设活动：{len(scene_activities)} 项"
-            )
+                st.write(info["icon"])
+            st.subheader(scene, anchor=False)
+            st.write(info["description"])
+            st.caption(f"预设活动：{len(scene_activities)} 项")
 
             # 进入场景
             st.button(
                 f"进入{scene} →",
                 key=f"scene_card_{scene}",
-                use_container_width=True,
+                width="stretch",
                 on_click=_select_scene,
                 args=(scene,),
             )
@@ -1484,7 +1458,7 @@ def show_schedule():
         unsafe_allow_html=True
     )
 
-    st.title("🪐 生活星球")
+
 
     # 如果已经选择了某个场景，
     # 就直接显示场景详情，不再显示原来的标签页。
@@ -1501,12 +1475,12 @@ def show_schedule():
 
     # 没有选择场景时，显示生活星球主页
     tabs = st.tabs([
-        "🗺️ 场景地图",
-        "📅 今日日程",
-        "🛠️ 日程管理",
-        "🔮 变化预告",
-        "🌱 生活习惯",
-        "📜 历史日程",
+        "场景地图",
+        "今日日程",
+        "日程管理",
+        "变化预告",
+        "生活习惯",
+        "历史日程",
     ])
 
     with tabs[0]:
