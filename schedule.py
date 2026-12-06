@@ -691,14 +691,16 @@ def _select_scene(scene):
     st.session_state["_sch_selected_scene"] = scene
 
 
+
 def show_scene_map():
-    """展示带图片的生活场景地图。"""
+    """展示紧凑型生活场景地图。"""
 
     st.subheader("🗺️ 生活场景地图")
     st.caption("选择一个场景，看看有哪些日常活动可以探索。")
 
     activities = st.session_state["_sch_scene_activities"]
 
+    # 两列布局，每行展示两个场景
     cols = st.columns(2)
 
     for index, (scene, info) in enumerate(SCENES.items()):
@@ -709,48 +711,49 @@ def show_scene_map():
 
             image_path = _scene_image_path(scene)
 
-            
-
-            # 显示场景图片
+            # 场景图片：保持原来的固定宽度
             if image_path.exists():
                 st.image(
-    str(image_path),
-    width=200
-)
+                    str(image_path),
+                    width=200
+                )
             else:
                 st.markdown(
-                    f"<div style='font-size:64px;text-align:center;"
-                    f"background:{info['color']};padding:35px;"
-                    f"border-radius:16px'>{info['icon']}</div>",
+                    f"<div style='width:200px;font-size:64px;"
+                    f"text-align:center;background:{info['color']};"
+                    f"padding:25px 0;border-radius:16px'>"
+                    f"{info['icon']}</div>",
                     unsafe_allow_html=True,
                 )
 
             # 场景名称
             st.markdown(
-                f"<div style='font-size:24px;font-weight:700;"
-                f"color:#443568;margin-top:8px'>{scene}</div>",
+                f"<div style='font-size:21px;font-weight:700;"
+                f"color:#443568;margin-top:2px;margin-bottom:2px'>"
+                f"{scene}</div>",
                 unsafe_allow_html=True,
             )
 
             # 场景介绍
             st.markdown(
-                f"<div style='font-size:16px;color:#766b91;"
-                f"margin:5px 0 10px'>{info['description']}</div>",
+                f"<div style='font-size:13px;color:#766b91;"
+                f"margin:2px 0 4px;min-height:20px'>"
+                f"{info['description']}</div>",
                 unsafe_allow_html=True,
             )
 
-            st.caption(
-                f"预设活动：{len(scene_activities)} 项"
-            )
+            st.caption(f"预设活动：{len(scene_activities)} 项")
 
-            # 进入场景
+            # 进入场景：按钮宽度与图片一致
             st.button(
                 f"进入{scene} →",
                 key=f"scene_card_{scene}",
-                use_container_width=True,
+                use_container_width=False,
                 on_click=_select_scene,
                 args=(scene,),
             )
+
+
 
 
 def show_scene_detail(scene):
@@ -767,27 +770,47 @@ def show_scene_detail(scene):
 
     st.markdown("---")
 
-    # 场景图片
+    # ==================================================
+    # 一、场景图片与基本信息
+    # ==================================================
+
+    # 左侧放小图片，右侧放场景名称和介绍
     image_path = _scene_image_path(scene)
 
-    if image_path.exists():
-        st.image(
-            str(image_path),
-            width=320
+    col1, col2 = st.columns([1, 4])
+
+    with col1:
+        if image_path.exists():
+            st.image(
+                str(image_path),
+                width=110
+            )
+        else:
+            st.markdown(
+                f"<div style='width:110px;height:80px;"
+                f"display:flex;align-items:center;justify-content:center;"
+                f"background:{info['color']};border-radius:12px;"
+                f"font-size:40px'>{info['icon']}</div>",
+                unsafe_allow_html=True,
+            )
+
+    with col2:
+        st.markdown(
+            f"<div style='font-size:25px;font-weight:800;"
+            f"color:#443568;margin-top:8px'>"
+            f"{info['icon']} {scene}</div>",
+            unsafe_allow_html=True,
         )
 
-    # 场景标题与介绍
-    st.markdown(
-        f"<div style='font-size:30px;font-weight:800;"
-        f"color:#443568'>{info['icon']} {scene}</div>",
-        unsafe_allow_html=True,
-    )
+        st.markdown(
+            f"<div style='font-size:15px;color:#766b91;"
+            f"margin-top:5px'>{info['description']}</div>",
+            unsafe_allow_html=True,
+        )
 
-    st.markdown(
-        f"<div style='font-size:18px;color:#766b91;"
-        f"margin:8px 0 18px'>{info['description']}</div>",
-        unsafe_allow_html=True,
-    )
+    # ==================================================
+    # 二、获取当前场景的活动
+    # ==================================================
 
     activities = st.session_state["_sch_scene_activities"]
     scene_activities = activities.setdefault(scene, [])
@@ -803,7 +826,10 @@ def show_scene_detail(scene):
     if not scene_activities:
         st.info("目前还没有活动，可以在下方添加自己喜欢的活动。")
 
-    # 展示每项活动
+    # ==================================================
+    # 三、展示每项活动
+    # ==================================================
+
     for activity in scene_activities:
 
         with st.expander(
@@ -900,7 +926,10 @@ def show_scene_detail(scene):
                 st.success("活动已删除")
                 _rerun()
 
-    # 添加自定义活动
+    # ==================================================
+    # 四、添加自定义活动
+    # ==================================================
+
     st.markdown("---")
     st.subheader("➕ 添加自己的活动")
 
@@ -952,6 +981,7 @@ def show_scene_detail(scene):
 
                 st.success("自定义活动添加成功")
                 _rerun()
+
 
 # ============================================================
 # 六、今日日程
