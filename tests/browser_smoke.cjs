@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 (async () => {
   const browser = await chromium.launch({
-    channel: 'msedge',
+    ...(process.env.EDGE_EXECUTABLE ? {executablePath: process.env.EDGE_EXECUTABLE} : {channel: 'msedge'}),
     headless: true
   });
   const page = await browser.newPage({
@@ -60,29 +60,30 @@ const fs = require('node:fs');
     await f.getByRole('heading', {
       name: '完成这一站啦'
     }).waitFor();
-    // 三种配对：故意错配，然后混合点击与拖放完成。
+    // 单张待配卡与相邻目标：错配可纠正，分类目标可重复接收。
     for (const game of ['color', 'shape', 'tidy']) {
       await f.locator(`[data-game="${game}"]`).click();
+      if (game === 'shape') await f.locator('#play-mode').selectOption('classic');
       await f.locator('#start').click();
-      await f.locator('[data-item="0"]').click();
-      await f.locator('[data-target="1"]').click();
-      await f.getByText('没关系，换一个位置试试。', {
-        exact: true
-      }).waitFor();
-      for (let id = 0; id < 3; id++) {
-        if (game === 'tidy') await f.locator(`[data-item="${id}"]`).dragTo(f.locator(`[data-target="${id}"]`));
-        else {
-          await f.locator(`[data-item="${id}"]`).click();
-          await f.locator(`[data-target="${id}"]`).click();
-        }
+      const info = await f.locator('body').evaluate(() => {
+        const b=state.current.board, item=b.items.find(i=>i.id===b.selected);
+        return {wrong:b.targets.find(t=>t.id!==A.targetId(item)).id};
+      });
+      await f.locator(`[data-target="${info.wrong}"]`).click();
+      await f.getByText('没关系，换一个位置试试。',{exact:true}).waitFor();
+      while (await f.locator('.current-item').count()) {
+        const answer = await f.locator('body').evaluate(() => {
+          const b=state.current.board;return A.targetId(b.items.find(i=>i.id===b.selected));
+        });
+        if (game === 'tidy') await f.locator('[data-item]').dragTo(f.locator(`[data-target="${answer}"]`));
+        else await f.locator(`[data-target="${answer}"]`).click();
       }
-      await f.getByRole('heading', {
-        name: '完成这一站啦'
-      }).waitFor();
+      await f.getByRole('heading',{name:'完成这一站啦'}).waitFor();
     }
     // 记忆翻牌用真实 UI 收集图案；检查错配后盖回及完成判定。
     await f.locator('[data-game="memory"]').click();
     await f.locator('#start').click();
+    await f.locator('#memory-ready').click();
     const icons = [];
     for (let i = 0; i < 6; i += 2) {
       await f.locator(`[data-card="${i}"]`).click();

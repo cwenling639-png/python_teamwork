@@ -16,7 +16,8 @@ def main():
         if not executable.exists():
             print("首次运行：正在创建独立的 Python 环境……", flush=True)
             subprocess.run([sys.executable, "-m", "venv", str(root / ".venv")], check=True)
-        check = subprocess.run([str(executable), "-c", "import streamlit"], capture_output=True)
+        check = subprocess.run([str(executable), "-c",
+            "import streamlit; assert tuple(map(int, streamlit.__version__.split('.')[:2])) >= (1, 50)"], capture_output=True)
         if check.returncode:
             print("首次运行：正在安装页面运行依赖，请保持联网……", flush=True)
             subprocess.run([str(executable), "-m", "pip", "install", "-r", "requirements.txt"], check=True)
