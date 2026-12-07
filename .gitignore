@@ -9,3 +9,5 @@ data/
 .streamlit/secrets.toml
 .env
 test-results/
+
+.streamlit/secrets.toml

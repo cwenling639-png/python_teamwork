@@ -18,7 +18,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 import streamlit as st
-
+from ai_service import generate_ai_text
 
 _EMOTIONS = {
     "开心": "😊",
@@ -42,34 +42,41 @@ _NEEDS = {
 _SPEECH_LOCK = Lock()  # eSpeak NG 的语音和回调在同一进程内共享。
 
 
-def _generate_with_ai(emotion, need, base_url, model, api_key):
-    """用所选卡片调用 OpenAI 兼容的 Chat Completions 接口。"""
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "把用户所选的情绪和需求写成一句简短、自然的第一人称简体中文。"
-                "只表达已经选中的信息，语气平实，避免添加原因、诊断或建议。"
-                "只输出句子，最多60个字。"
-            ),
-        },
-        {"role": "user", "content": f"情绪：{emotion or '未选择'}；需求：{need or '未选择'}"},
-    ]
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    request = Request(
-        f"{base_url.rstrip('/')}/chat/completions",
-        data=json.dumps({"model": model, "messages": messages}).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urlopen(request, timeout=8) as response:
-        body = json.load(response)
-    sentence = body["choices"][0]["message"]["content"]
-    if not isinstance(sentence, str) or not 1 <= len(sentence.strip()) <= 60:
-        raise ValueError("Invalid expression returned by the AI service")
-    return " ".join(sentence.split())
+
+def _generate_with_ai(emotion, needs, scenario):
+    """调用 DeepSeek，帮助用户表达当前心情和需求。"""
+
+    prompt = f"""
+用户选择的心情：{emotion or '暂未选择'}
+
+用户选择的需求：{needs or '暂未选择'}
+
+用户选择的情境：{scenario}
+
+请根据以上内容，帮用户生成一句自然、简短的第一人称表达。
+
+要求：
+1. 使用简体中文。
+2. 语气温和、自然。
+3. 只表达用户已经选择的心情和需求。
+4. 不擅自推测用户为什么有这种感受。
+5. 不添加诊断、评价或未经请求的建议。
+6. 不超过60个汉字。
+7. 只输出表达句子，不添加标题。
+"""
+
+    result = generate_ai_text(prompt)
+
+    if not result:
+        raise ValueError("AI 暂时没有返回内容")
+
+    sentence = " ".join(result.split())
+
+    if len(sentence) > 60:
+        raise ValueError("AI 返回内容过长")
+
+    return sentence
+
 
 
 def _synthesize_mandarin(sentence):
@@ -236,17 +243,39 @@ def show_emotion():
             if state.get('signature') != signature:
                 state.clear()
                 state.update(signature=signature, record_id=str(uuid4()), audio=b'', ai_sentence='', saved=False)
+            
             if sentence:
-                base_url, model = os.getenv('EMOTION_AI_BASE_URL', '').strip(), os.getenv('EMOTION_AI_MODEL', '').strip()
-                if base_url and model and (mood or needs) and not note:
-                    st.caption('点击AI改写时，所选心情和需求将发送给已配置的AI服务。')
-                    if st.button('AI 改写', key='emotion_ai_button'):
-                        try:
-                            state['ai_sentence'] = _generate_with_ai(mood, '、'.join(needs), base_url, model, os.getenv('EMOTION_AI_API_KEY', '').strip())
-                            state['audio'] = b''
-                            state.update(saved=False, record_id=str(uuid4()))
-                        except (URLError, OSError, ValueError, KeyError, IndexError, TypeError):
-                            st.info('暂时无法改写，仍可以使用当前这句话。')
+                if (mood or needs) and not note:
+                    st.caption(
+                        '点击 AI 心情表达，DeepSeek 会根据你选择的心情和需求，'
+                        '帮你整理成一句话。'
+                    )
+
+                    if st.button(
+                        '✨ AI 心情表达',
+                        key='emotion_ai_button',
+                        width='stretch'
+                    ):
+                        with st.spinner('AI 正在整理你的表达……'):
+                            try:
+                                state['ai_sentence'] = _generate_with_ai(
+                                    mood,
+                                    '、'.join(needs),
+                                    scenario
+                                )
+
+                                state['audio'] = b''
+                                state.update(
+                                    saved=False,
+                                    record_id=str(uuid4())
+                                )
+
+                            except Exception:
+                                st.info(
+                                    'AI 暂时无法回应，'
+                                    '你仍然可以使用当前这句话。'
+                                )
+
                 sentence = state['ai_sentence'] or sentence
                 st.html(f'<div class="expression-card"><span>我想说</span><p>{escape(sentence)}</p></div>')
                 speak, save, reset = st.columns(3)
@@ -273,6 +302,8 @@ def show_emotion():
                     st.success('已记在本机记录本里。刷新后，也能在“心情足迹”找到。')
             else:
                 st.info('选一个感受、一个需要，或者写一句话，表达卡就会出现在这里。')
+
+                
             if not notebook:
                 st.caption('给记录本起个名字后，就可以保存。')
         with tabs[1]:

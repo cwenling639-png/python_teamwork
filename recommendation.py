@@ -1,7 +1,7 @@
 
 import streamlit as st
 from game_storage import GAME_NAMES
-
+from ai_service import generate_ai_text
 
 # ============================================================
 # 一、游戏推荐数据
@@ -127,6 +127,43 @@ def open_game(game_id):
 
 
 # ============================================================
+# 五、AI 推荐说明
+# ============================================================
+
+def generate_game_reason(game):
+
+    interests = st.session_state.get(
+        "user_interests", []
+    )
+
+    prompt = f"""
+用户选择的兴趣：{ "、".join(interests) }
+
+推荐的活动：{game["name"]}
+
+活动介绍：{game["description"]}
+
+活动标签：{ "、".join(game["tags"]) }
+
+匹配的兴趣：{ "、".join(game["matched_tags"]) }
+
+原有推荐理由：{game["reason"]}
+
+请根据以上信息，为这个活动生成一段个性化推荐说明。
+
+要求：
+1. 使用自然、友好的中文。
+2. 说明这个活动与用户兴趣的联系。
+3. 语言简洁，控制在50至80字。
+4. 不要夸大活动效果。
+5. 不要给用户施加压力，强调可以自由选择。
+"""
+
+    return generate_ai_text(prompt)
+
+
+
+# ============================================================
 # 五、推荐卡片
 # ============================================================
 
@@ -174,6 +211,48 @@ def show_game_card(game, index, category):
         st.caption(
             f"难度：{game['difficulty']}"
         )
+
+
+        # AI 推荐说明
+        if st.button(
+            "✨ AI 生成推荐说明",
+            key=f"ai_reason_{category}_{game['id']}",
+            use_container_width=True
+        ):
+
+            with st.spinner("AI 正在为你生成推荐说明……"):
+
+                try:
+                    result = generate_game_reason(game)
+
+                    if result:
+                        st.session_state.setdefault(
+                            "ai_recommendation_reasons", {}
+                        )[game["id"]] = result
+                    else:
+                        st.warning(
+                            "暂时无法生成 AI 推荐说明，"
+                            "你仍然可以参考原来的推荐理由。"
+                        )
+
+                except Exception:
+                    st.warning(
+                        "AI 服务暂时不可用，请稍后再试。"
+                    )
+
+        # 展示已经生成的 AI 推荐说明
+        ai_reasons = st.session_state.get(
+            "ai_recommendation_reasons", {}
+        )
+
+        if game["id"] in ai_reasons:
+
+            st.info(
+                "✨ AI 推荐说明\n\n"
+                + ai_reasons[game["id"]]
+            )
+
+
 
         # 游戏入口
         button_text = (
@@ -259,6 +338,7 @@ def show_recommendation():
                 st.session_state["user_interests"] = interests
                 st.session_state["interests_confirmed"] = True
                 st.session_state["recommendation_results"] = []
+                st.session_state["ai_recommendation_reasons"] = {}
 
                 st.rerun()
 
@@ -288,6 +368,8 @@ def show_recommendation():
 
                 st.session_state["interests_confirmed"] = False
                 st.session_state["recommendation_results"] = []
+                st.session_state["interests_confirmed"] = False
+                st.session_state["ai_recommendation_reasons"] = {}
 
                 st.rerun()
 
