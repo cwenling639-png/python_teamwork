@@ -18,7 +18,11 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 import streamlit as st
-from ai_service import generate_ai_text
+from ai_service import (
+    generate_ai_text,
+    generate_emotion_chat_reply,
+    generate_emotion_summary
+)
 
 _EMOTIONS = {
     "开心": "😊",
@@ -76,6 +80,155 @@ def _generate_with_ai(emotion, needs, scenario):
         raise ValueError("AI 返回内容过长")
 
     return sentence
+
+
+
+def _render_emotion_chat(mood, needs, scenario, expression_state):
+    """在心情星球中提供温和的 AI 多轮引导对话。"""
+
+    st.subheader("和 AI 聊聊现在的心情")
+    st.caption("不用着急，想说多少都可以，也可以选择下面的小提示。")
+    st.caption(
+    "聊天内容会发送给 AI 服务生成回复，请不要填写姓名、地址、学校等个人信息。"
+)
+
+    if not mood:
+        st.info("先选择一种现在的心情，我们再慢慢聊。")
+        return
+
+    # 不同心情或需求对应不同的对话
+    signature = (mood, tuple(needs or []), scenario)
+
+    chat = st.session_state.get("emotion_chat_state")
+
+    if not isinstance(chat, dict) or chat.get("signature") != signature:
+        chat = {
+            "signature": signature,
+            "messages": [],
+            "options": [],
+            "error": "",
+            "summary": None,
+            "opening_attempted": False,
+        }
+        st.session_state["emotion_chat_state"] = chat
+
+    def request_reply():
+        """根据已有聊天内容获取 AI 下一轮回复。"""
+        try:
+            result = generate_emotion_chat_reply(
+                mood,
+                needs or [],
+                scenario,
+                chat["messages"]
+            )
+            chat["messages"].append({
+                "role": "assistant",
+                "content": result["reply"]
+            })
+            chat["options"] = result["options"]
+            chat["error"] = ""
+        except Exception as e:
+            chat["error"] = str(e)
+
+    def send_message(content):
+        """发送用户选择或输入的内容。"""
+        content = str(content).strip()
+        if not content:
+            return
+
+        chat["messages"].append({
+            "role": "user",
+            "content": content
+        })
+        chat["options"] = []
+        chat["summary"] = None
+        request_reply()
+
+    # 第一次进入时，AI 主动开启对话
+    if not chat["messages"] and not chat["opening_attempted"]:
+        chat["opening_attempted"] = True
+        request_reply()
+
+    # 展示聊天记录
+    for index, item in enumerate(chat["messages"]):
+        with st.chat_message(item["role"]):
+            st.write(item["content"])
+
+    if chat["error"]:
+        st.error(f"AI 对话错误：{chat['error']}")
+
+    if st.button("重新尝试", key="emotion_chat_retry"):
+        chat["opening_attempted"] = True
+        request_reply()
+        st.rerun()
+
+    # 显示 AI 提供的可选回答
+    if chat["options"] and not chat["error"]:
+        st.caption("也可以选择下面的回答，不一定要自己输入：")
+
+        for index, option in enumerate(chat["options"]):
+            if st.button(
+                option,
+                key=f"emotion_chat_option_{index}_{len(chat['messages'])}",
+                use_container_width=True
+            ):
+                send_message(option)
+                st.rerun()
+
+    # 自由输入，不限制用户只能选择选项
+    user_input = st.chat_input(
+        "也可以自己说说你的感受……",
+        key="emotion_chat_input",
+        max_chars=500
+    )
+
+    if user_input:
+        send_message(user_input)
+        st.rerun()
+
+    # 结束对话
+    if any(
+    item.get("role") == "user"
+    for item in chat["messages"]
+):
+
+        if st.button(
+            "先聊到这里，帮我整理一下",
+            key="emotion_chat_finish",
+            use_container_width=True
+        ):
+            try:
+                with st.spinner("正在帮你整理刚才说的话……"):
+                    result = generate_emotion_summary(
+                        mood,
+                        needs or [],
+                        chat["messages"]
+                    )
+
+                chat["summary"] = result
+
+                # 写入原来的表达状态，继续使用已有表达卡、语音和保存功能
+                expression_state["ai_sentence"] = result["expression"]
+                expression_state["ai_encouragement"] = result["encouragement"]
+                expression_state["audio"] = b""
+                expression_state["saved"] = False
+                expression_state["record_id"] = str(uuid4())
+
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"整理暂时没有成功：{e}")
+
+    # 显示最终整理结果
+    if chat.get("summary"):
+        st.divider()
+        st.markdown("#### 刚才我们聊到的心情")
+
+        st.info(chat["summary"]["expression"])
+
+        st.success(chat["summary"]["encouragement"])
+
+        st.caption("如果觉得这段话不太符合你的想法，可以继续聊聊，或者重新整理。")
 
 
 
@@ -150,11 +303,20 @@ def _pick_weather(name):
     st.session_state['emotion_weather_choice'] = name
 
 
+
 def _new_expression():
-    for key in ['emotion_weather_choice', 'emotion_needs', 'emotion_note', 'emotion_intensity']:
+    for key in [
+        'emotion_weather_choice',
+        'emotion_needs',
+        'emotion_note',
+        'emotion_intensity',
+        'emotion_chat_state'
+    ]:
         st.session_state.pop(key, None)
+
     st.session_state['emotion_scenario'] = '直接说说现在'
     st.session_state.pop('emotion_expression_state', None)
+
 
 
 def _history(notebook):
@@ -236,6 +398,7 @@ def show_emotion():
             st.subheader('03　现在，我需要……')
             needs = st.pills('可以选不止一个，也可以不选', list(_NEEDS), format_func=lambda n: f'{_NEEDS[n][0]} {n}',
                              selection_mode='multi', key='emotion_needs')
+            needs = needs or []
             note = st.text_input('还有想说的话吗？（可不填）', max_chars=120, placeholder='可以用自己的话表达', key='emotion_note')
             sentence = build_expression(mood, needs, note)
             signature = (notebook, mood, tuple(needs), note, intensity, scenario)
@@ -243,6 +406,16 @@ def show_emotion():
             if state.get('signature') != signature:
                 state.clear()
                 state.update(signature=signature, record_id=str(uuid4()), audio=b'', ai_sentence='', saved=False)
+
+            
+             # 根据用户选择的心情，开启 AI 多轮引导对话。
+            _render_emotion_chat(
+                mood,
+                needs,
+                scenario,
+                state
+            )
+
             
             if sentence:
                 if (mood or needs) and not note:
