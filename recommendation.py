@@ -2,6 +2,9 @@
 import streamlit as st
 from game_storage import GAME_NAMES
 from ai_service import generate_ai_text
+import auth_ui
+import user_store
+
 
 # ============================================================
 # 一、游戏推荐数据
