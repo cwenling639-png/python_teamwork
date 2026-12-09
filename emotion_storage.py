@@ -23,7 +23,9 @@ def connect(path=None):
         scenario TEXT NOT NULL, needs TEXT NOT NULL, note TEXT NOT NULL,
         sentence TEXT NOT NULL
     )""")
+    ensure_column(conn, "emotion_records", "user_id", "TEXT NOT NULL DEFAULT ''")
     conn.execute("CREATE INDEX IF NOT EXISTS emotion_notebook_time ON emotion_records(notebook, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS emotion_user_time ON emotion_records(user_id, created_at)")
     conn.commit()
     return conn
 
@@ -41,8 +43,10 @@ def save_record(record, path=None):
         conn.execute('INSERT OR IGNORE INTO emotion_records VALUES (?,?,?,?,?,?,?,?,?,?)', [record[k] for k in fields])
 
 
-def list_records(notebook, start=None, end=None, emotion=None, path=None):
+def list_records(notebook, start=None, end=None, emotion=None, path=None,user_id=None):
     where, args = ['notebook = ?'], [notebook]
+    if user_id:
+        where.append('(user_id = ? OR user_id = \'\')'); args.append(user_id)
     if start:
         where.append('created_at >= ?'); args.append(start.isoformat())
     if end:
@@ -52,12 +56,14 @@ def list_records(notebook, start=None, end=None, emotion=None, path=None):
     with closing(connect(path)) as conn:
         return [dict(r) for r in conn.execute(
             'SELECT * FROM emotion_records WHERE ' + ' AND '.join(where) + ' ORDER BY created_at DESC, rowid DESC LIMIT 200', args)]
-
-
-def delete_record(record_id, notebook, path=None):
+def delete_record(record_id, notebook, path=None, user_id=None):
+    where = 'id = ? AND notebook = ?'
+    args = [record_id, notebook]
+    if user_id:
+        where += " AND (user_id = ? OR user_id = '')"
+        args.append(user_id)
     with closing(connect(path)) as conn, conn:
-        conn.execute('DELETE FROM emotion_records WHERE id = ? AND notebook = ?', (record_id, notebook))
-
+        conn.execute('DELETE FROM emotion_records WHERE ' + where, args)
 
 def export_csv(records):
     output = io.StringIO(newline='')
