@@ -7,6 +7,8 @@ import os
 import sqlite3
 from pathlib import Path
 
+from user_store import ensure_column
+
 GAME_NAMES = {"cube": "魔方探索", "color": "颜色分类", "shape": "图形配对",
               "memory": "记忆翻牌", "tidy": "物品归位"}
 STATUS_NAMES = {"playing": "进行中／未结束", "paused": "已暂停", "completed": "已完成", "exited": "已退出"}
@@ -26,8 +28,11 @@ def connect(path=None):
         difficulty TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL,
         updated_at TEXT NOT NULL, duration_seconds REAL NOT NULL,
         moves INTEGER NOT NULL, mistakes INTEGER NOT NULL, hints INTEGER NOT NULL,
-        assisted_steps INTEGER NOT NULL, details_json TEXT NOT NULL
+        assisted_steps INTEGER NOT NULL, details_json TEXT NOT NULL,
+        user_id TEXT NOT NULL DEFAULT''
     )""")
+  ensure_column(conn, "game_records", "user_id", "TEXT NOT NULL DEFAULT ''")
+    conn.execute("UPDATE game_records SET user_id = player_id WHERE user_id = '' 
     conn.commit()
     return conn
 
@@ -47,6 +52,7 @@ def save_run(run, player_id, path=None):
                           "progress": run.get("progress", 0),
                           "total": run.get("total", 0),
                           "mode": run.get("mode", "classic")}, ensure_ascii=False)
+    owner = user_id or player_id
     conn = connect(path)
     try:
         with conn:
@@ -64,9 +70,25 @@ def save_run(run, player_id, path=None):
         conn.close()
 
 
-def list_records(path=None, limit=200):
+def list_records(path=None, limit=200,user_id=None):
     conn = connect(path)
     try:
+      if user_id:
+         return [dict(row) for row in conn.execute(
+                "SELECT * FROM game_records WHERE user_id = ? ORDER BY started_at DESC LIMIT ?",
+                (user_id, limit))]
+        return [dict(row) for row in conn.execute(
+            "SELECT * FROM game_records ORDER BY started_at DESC LIMIT ?", (limit,))]
+finally:
+        conn.close()
+
+def list_records(path=None, limit=200, user_id=None):
+    conn = connect(path)
+    try:
+        if user_id:
+            return [dict(row) for row in conn.execute(
+                "SELECT * FROM game_records WHERE user_id = ? ORDER BY started_at DESC LIMIT ?",
+                (user_id, limit))]
         return [dict(row) for row in conn.execute(
             "SELECT * FROM game_records ORDER BY started_at DESC LIMIT ?", (limit,))]
     finally:
