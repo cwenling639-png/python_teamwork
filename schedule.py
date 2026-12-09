@@ -9,6 +9,9 @@ from datetime import date, timedelta
 import streamlit as st
 import streamlit.components.v1 as components
 
+import auth_ui
+import user_store
+
 
 # ============================================================
 # 一、常量与场景配置
@@ -337,8 +340,21 @@ _CSS = """
 # 三、数据层
 # ============================================================
 
+def _persist_schedule():
+    """把当前账号的日程、习惯、变化和自定义活动全部写回数据库。"""
+    user_store.save_state(auth_ui.current_user_id(), "schedule", {
+        "items": st.session_state.get("_sch_items", {}),
+        "habits": st.session_state.get("_sch_habits", {}),
+        "changes": st.session_state.get("_sch_changes", {}),
+        "scene_activities": st.session_state.get("_sch_scene_activities", {}),
+        "next_id": st.session_state.get("_sch_next_id", 1),
+        "habit_next_id": st.session_state.get("_sch_habit_next_id", 1),
+        "selected_scene": st.session_state.get("_sch_selected_scene", "全部"),
+    })
+
+
 def _ensure_state():
-    """初始化页面数据。"""
+    """初始化页面数据；已登录用户直接读取自己保存过的内容。"""
 
     st.session_state.setdefault("_sch_items", {})
     st.session_state.setdefault("_sch_habits", {})
@@ -347,14 +363,26 @@ def _ensure_state():
     st.session_state.setdefault("_sch_next_id", 1)
     st.session_state.setdefault("_sch_habit_next_id", 1)
 
-    st.session_state.setdefault("_sch_habits_inited", set())
     st.session_state.setdefault("_sch_selected_scene", "全部")
 
-        # 初始化场景预设活动
     if "_sch_scene_activities" not in st.session_state:
         st.session_state["_sch_scene_activities"] = deepcopy(
             DEFAULT_SCENE_ACTIVITIES
         )
+
+    saved = user_store.load_state(auth_ui.current_user_id(), "schedule", {})
+    if isinstance(saved, dict) and saved:
+        st.session_state["_sch_items"] = saved.get("items", {})
+        st.session_state["_sch_habits"] = saved.get("habits", {})
+        st.session_state["_sch_changes"] = saved.get("changes", {})
+        st.session_state["_sch_scene_activities"] = (
+            saved.get("scene_activities") or deepcopy(DEFAULT_SCENE_ACTIVITIES)
+        )
+        st.session_state["_sch_next_id"] = saved.get("next_id", 1)
+        st.session_state["_sch_habit_next_id"] = saved.get("habit_next_id", 1)
+        st.session_state["_sch_selected_scene"] = saved.get("selected_scene", "全部")
+
+    st.session_state["_sch_habits_inited"] = set(st.session_state["_sch_habits"].keys())
 
 
 def _load_items(day):
@@ -386,6 +414,7 @@ def _add_item(day, title, icon, scene, start_time, note):
     })
 
     st.session_state["_sch_next_id"] += 1
+    _persist_schedule()
 
 
 def _update_item(day, item_id, **fields):
@@ -394,6 +423,7 @@ def _update_item(day, item_id, **fields):
     for item in st.session_state["_sch_items"].get(day, []):
         if item["id"] == item_id:
             item.update(fields)
+            _persist_schedule()
             return
 
 
@@ -406,6 +436,7 @@ def _delete_item(day, item_id):
         item for item in items
         if item["id"] != item_id
     ]
+    _persist_schedule()
 
 
 def _move_item(day, item_id, delta):
@@ -427,6 +458,7 @@ def _move_item(day, item_id, delta):
         items[new_idx]["order"],
         items[idx]["order"],
     )
+    _persist_schedule()
 
 
 def _load_habits(day):
@@ -447,6 +479,7 @@ def _load_habits(day):
             st.session_state["_sch_habit_next_id"] += 1
 
         inited.add(day)
+        _persist_schedule()
 
     return habits
 
@@ -462,12 +495,14 @@ def _add_habit(day, name, icon):
     })
 
     st.session_state["_sch_habit_next_id"] += 1
+    _persist_schedule()
 
 
 def _update_habit(day, habit_id, **fields):
     for habit in st.session_state["_sch_habits"].get(day, []):
         if habit["id"] == habit_id:
             habit.update(fields)
+            _persist_schedule()
             return
 
 
@@ -478,6 +513,7 @@ def _delete_habit(day, habit_id):
         habit for habit in habits
         if habit["id"] != habit_id
     ]
+    _persist_schedule()
 
 
 def _load_changes(day):
@@ -689,6 +725,7 @@ def _select_scene(scene):
     """进入指定场景或返回场景地图。"""
 
     st.session_state["_sch_selected_scene"] = scene
+    _persist_schedule()
 
 
 
@@ -908,6 +945,7 @@ def show_scene_detail(scene):
                         activity["title"] = new_title.strip()
                         activity["icon"] = new_icon.strip() or "⭐"
                         activity["steps"] = step_list
+                        _persist_schedule()
 
                         st.success("活动修改成功")
                         _rerun()
@@ -922,6 +960,7 @@ def show_scene_detail(scene):
                     item for item in activities[scene]
                     if item["id"] != activity["id"]
                 ]
+                _persist_schedule()
 
                 st.success("活动已删除")
                 _rerun()
@@ -978,6 +1017,7 @@ def show_scene_detail(scene):
                 })
 
                 st.session_state["_sch_next_id"] += 1
+                _persist_schedule()
 
                 st.success("自定义活动添加成功")
                 _rerun()
@@ -1058,13 +1098,6 @@ def show_today():
                     item["id"],
                     status=new_status
                 )
-
-                # 任务完成后，开启跨模块引导
-                if new_status == "done":
-
-                    st.session_state[
-                        "schedule_cross_module_guidance"
-                    ] = True
 
                 _rerun()
 
@@ -1284,6 +1317,7 @@ def show_preview():
             _load_changes(tomorrow).append(
                 text.strip()
             )
+            _persist_schedule()
 
             st.success("已记录")
             _rerun()
@@ -1302,6 +1336,7 @@ def show_preview():
         ):
 
             changes.pop(idx)
+            _persist_schedule()
             _rerun()
 
 
@@ -1512,15 +1547,6 @@ def show_history():
 # 十一、对外入口
 # ============================================================
 
-def _guidance_to_game():
-    """生活任务完成后的引导：page 是侧边栏 radio 的 widget key，
-    只能在 on_click 回调里赋值（回调先于控件创建执行）。"""
-
-    st.session_state["schedule_cross_module_guidance"] = False
-
-    st.session_state["page"] = "兴趣探索"
-
-
 def show_schedule():
 
     _ensure_state()
@@ -1531,47 +1557,6 @@ def show_schedule():
     )
 
     st.title("🪐 生活星球")
-
-    # ========================================================
-    # 生活任务完成后的跨模块引导
-    # ========================================================
-
-    if st.session_state.get("schedule_cross_module_guidance", False):
-
-        with st.container(border=True):
-
-            st.markdown("### 这一项生活任务完成啦！")
-
-            st.write(
-                "想不想换个轻松的活动？"
-                "可以去兴趣探索，看看有没有喜欢的小游戏。"
-            )
-
-            col1, col2 = st.columns(2)
-
-            with col1:
-
-                if st.button(
-                    "留在生活星球",
-                    use_container_width=True,
-                    key="schedule_stay_here"
-                ):
-
-                    st.session_state[
-                        "schedule_cross_module_guidance"
-                    ] = False
-
-                    _rerun()
-
-            with col2:
-
-                st.button(
-                    "去兴趣探索看看",
-                    type="primary",
-                    use_container_width=True,
-                    key="schedule_to_game",
-                    on_click=_guidance_to_game
-                )
 
     # 如果已经选择了某个场景，
     # 就直接显示场景详情，不再显示原来的标签页。
