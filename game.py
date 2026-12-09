@@ -10,6 +10,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from game_storage import GAME_NAMES, STATUS_NAMES, export_csv, list_records, save_run
+from auth_ui import current_user_id
 
 _component = components.declare_component(
     "startrack_games", path=str(Path(__file__).parent / "game_frontend"))
@@ -18,10 +19,11 @@ _STATE = "shenyan_games_state"
 
 def _save_state(state):
     player = st.session_state.setdefault("shenyan_player_id", str(uuid4()))
+    owner=current_user_id()
     for run in state.get("history", []):
-        save_run(run, player)
+        save_run(run, player,user_id=owner)
     if state.get("current"):
-        save_run(state["current"], player)
+        save_run(state["current"], player,user_id=owner)
 
 
 def leave_game():
@@ -63,46 +65,11 @@ def show_game():
     value = _component(saved_state=state, preferred=preferred, key="shenyan_games", default=None)
     if isinstance(value, dict) and value.get("version") == 1:
         if value.get("revision", 0) > state.get("revision", 0):
-            old_current = state.get("current") or {}
-            new_current = value.get("current") or {}
-            # 检测是否刚刚完成一局游戏
-            if (
-                new_current.get("status") == "completed"
-                and old_current.get("status") != "completed"
-            ):
-                st.session_state["game_completed_guidance"] = True
             st.session_state[_STATE] = value
             st.rerun()
-    # ========================================================
-    # 游戏完成后的跨模块引导
-    # ========================================================
-    if st.session_state.get("game_completed_guidance", False):
-        with st.container(border=True):
-            st.markdown("### 本次探索完成！")
-            st.write(
-                "你已经完成了一次游戏探索。"
-                "还可以继续体验其他游戏，或者去其他星球看看。"
-            )
-            col1, col2 = st.columns(2)
-            with col1:
-                if st.button(
-                    "继续留在兴趣探索",
-                    use_container_width=True,
-                    key="game_continue_exploring"
-                ):
-                    st.session_state["game_completed_guidance"] = False
-                    st.rerun()
-            with col2:
-                st.button(
-                    "去心情星球看看",
-                    type="primary",
-                    use_container_width=True,
-                    key="game_to_emotion",
-                    on_click=_go_to_emotion
-                )
     try:
         _save_state(state)
-        records = list_records()
+        records = list_records(user_id=current_user_id())
     except (OSError, sqlite3.Error, ValueError) as exc:
         st.warning(f"游戏可以继续，但记录暂时无法保存：{exc}")
         return
@@ -112,7 +79,7 @@ def show_game():
             played.add(GAME_NAMES[run["game"]])
     st.session_state["played_games"] = sorted(played)
     with st.expander("📋 查看与导出游戏记录"):
-        st.caption("展示本机最近 200 局匿名演示记录。时长不包含暂停和切到后台的时间。")
+        st.caption("展示当前账号最近 200 局游戏记录。时长不包含暂停和切到后台的时间。")
         st.caption("直接关闭或刷新浏览器时，最近一局可能保留为“进行中／未结束”；这不代表已完成。")
         if not records:
             st.info("开始一局游戏后，这里会显示记录。")
@@ -126,3 +93,4 @@ def show_game():
             } for r in records], use_container_width=True, hide_index=True)
             st.download_button("下载游戏记录 CSV", export_csv(records),
                                "星轨嘉年华_游戏记录.csv", "text/csv", key="games_csv")
+
