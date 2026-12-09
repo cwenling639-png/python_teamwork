@@ -7,6 +7,9 @@ from schedule import show_schedule
 from recommendation import show_recommendation
 from game import show_game, leave_game
 from simulation import show_simulation
+import auth_ui
+
+auth_ui.init_session()
 
 
 # ============================================================
@@ -590,6 +593,9 @@ with st.sidebar:
 
     st.divider()
 
+    auth_ui.render_user_panel()
+    st.divider()
+
     page = st.radio(
         "功能导航",
         [
@@ -627,6 +633,7 @@ st.session_state["previous_page"] = page
 # ============================================================
 
 def show_home():
+    auth_ui.render_login_hint()
 
     # --------------------------------------------------------
     # 1. 欢迎区域
