@@ -12,6 +12,7 @@ from uuid import uuid4
 import sqlite3
 
 import emotion_storage as storage
+import auth_ui
 from emotion_art import WEATHER, weather_svg, scene_svg, image_tag
 from threading import Lock
 from urllib.error import URLError
@@ -330,7 +331,8 @@ def _history(notebook):
         st.info('再选一个结束日期，就能查看这一段时间。')
         return
     try:
-        records = storage.list_records(notebook, chosen[0], chosen[1], None if chosen_mood == '全部心情' else chosen_mood)
+        records = storage.list_records(notebook, chosen[0], chosen[1], None if chosen_mood == '全部心情' else chosen_mood,
+                user_id=auth_ui.current_user_id())
     except (OSError, sqlite3.Error):
         st.error('暂时读不到记录本。表达功能仍然可以使用，请稍后再试。')
         return
@@ -472,7 +474,7 @@ def show_emotion():
                     try:
                         storage.save_record(dict(id=state['record_id'], notebook=notebook, created_at=storage.timestamp(),
                             emotion=mood or '', weather=WEATHER.get(mood, ('',))[0], intensity=intensity or '',
-                            scenario=scenario, needs='、'.join(needs), note=note, sentence=sentence))
+                            scenario=scenario, needs='、'.join(needs), note=note, sentence=sentence),user_id=auth_ui.current_user_id())
                         state['saved'] = True
                         # 保存成功后，开启跨模块引导
                         st.session_state["emotion_cross_module_guidance"] = True
