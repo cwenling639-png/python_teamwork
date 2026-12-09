@@ -1059,6 +1059,13 @@ def show_today():
                     status=new_status
                 )
 
+                # 任务完成后，开启跨模块引导
+                if new_status == "done":
+
+                    st.session_state[
+                        "schedule_cross_module_guidance"
+                    ] = True
+
                 _rerun()
 
         with c2:
@@ -1505,6 +1512,15 @@ def show_history():
 # 十一、对外入口
 # ============================================================
 
+def _guidance_to_game():
+    """生活任务完成后的引导：page 是侧边栏 radio 的 widget key，
+    只能在 on_click 回调里赋值（回调先于控件创建执行）。"""
+
+    st.session_state["schedule_cross_module_guidance"] = False
+
+    st.session_state["page"] = "兴趣探索"
+
+
 def show_schedule():
 
     _ensure_state()
@@ -1515,6 +1531,47 @@ def show_schedule():
     )
 
     st.title("🪐 生活星球")
+
+    # ========================================================
+    # 生活任务完成后的跨模块引导
+    # ========================================================
+
+    if st.session_state.get("schedule_cross_module_guidance", False):
+
+        with st.container(border=True):
+
+            st.markdown("### 这一项生活任务完成啦！")
+
+            st.write(
+                "想不想换个轻松的活动？"
+                "可以去兴趣探索，看看有没有喜欢的小游戏。"
+            )
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                if st.button(
+                    "留在生活星球",
+                    use_container_width=True,
+                    key="schedule_stay_here"
+                ):
+
+                    st.session_state[
+                        "schedule_cross_module_guidance"
+                    ] = False
+
+                    _rerun()
+
+            with col2:
+
+                st.button(
+                    "去兴趣探索看看",
+                    type="primary",
+                    use_container_width=True,
+                    key="schedule_to_game",
+                    on_click=_guidance_to_game
+                )
 
     # 如果已经选择了某个场景，
     # 就直接显示场景详情，不再显示原来的标签页。

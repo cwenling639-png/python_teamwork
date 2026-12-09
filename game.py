@@ -48,6 +48,13 @@ def leave_game():
         st.warning("本次记录暂未写入磁盘。回到兴趣探索后会再次尝试保存。")
 
 
+def _go_to_emotion():
+    """完成游戏后跳到心情星球：page 是侧边栏 radio 的 widget key，
+    只能在 on_click 回调里赋值（回调先于控件创建执行）。"""
+    st.session_state["game_completed_guidance"] = False
+    st.session_state["page"] = "心情星球"
+
+
 def show_game():
     st.subheader("🪐 兴趣探索")
     st.caption("魔方互动与小游戏｜按照自己的节奏探索，随时可以暂停或结束。")
@@ -56,8 +63,43 @@ def show_game():
     value = _component(saved_state=state, preferred=preferred, key="shenyan_games", default=None)
     if isinstance(value, dict) and value.get("version") == 1:
         if value.get("revision", 0) > state.get("revision", 0):
+            old_current = state.get("current") or {}
+            new_current = value.get("current") or {}
+            # 检测是否刚刚完成一局游戏
+            if (
+                new_current.get("status") == "completed"
+                and old_current.get("status") != "completed"
+            ):
+                st.session_state["game_completed_guidance"] = True
             st.session_state[_STATE] = value
             st.rerun()
+    # ========================================================
+    # 游戏完成后的跨模块引导
+    # ========================================================
+    if st.session_state.get("game_completed_guidance", False):
+        with st.container(border=True):
+            st.markdown("### 本次探索完成！")
+            st.write(
+                "你已经完成了一次游戏探索。"
+                "还可以继续体验其他游戏，或者去其他星球看看。"
+            )
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button(
+                    "继续留在兴趣探索",
+                    use_container_width=True,
+                    key="game_continue_exploring"
+                ):
+                    st.session_state["game_completed_guidance"] = False
+                    st.rerun()
+            with col2:
+                st.button(
+                    "去心情星球看看",
+                    type="primary",
+                    use_container_width=True,
+                    key="game_to_emotion",
+                    on_click=_go_to_emotion
+                )
     try:
         _save_state(state)
         records = list_records()

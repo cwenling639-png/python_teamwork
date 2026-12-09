@@ -274,6 +274,18 @@ def show_game_card(game, index, category):
 # 六、智能推荐主页面
 # ============================================================
 
+def _go_to_emotion_page():
+    """跳转心情星球：page 是侧边栏 radio 的 widget key，只能在 on_click 回调里改。"""
+
+    st.session_state["page"] = "心情星球"
+
+
+def _go_to_schedule_page():
+    """跳转生活星球：同上。"""
+
+    st.session_state["page"] = "生活星球"
+
+
 def show_recommendation():
 
     st.title("🌟 智能兴趣推荐")
@@ -479,3 +491,38 @@ def show_recommendation():
             "推荐结果仅供探索参考，你可以自由选择喜欢的活动，"
             "也可以随时修改兴趣。"
         )
+
+        # ========================================================
+        # 4. 其他星球入口
+        # ========================================================
+
+        st.divider()
+
+        with st.container(border=True):
+
+            st.markdown("### 还可以去其他星球看看")
+
+            st.write(
+                "除了探索喜欢的游戏，"
+                "也可以记录此刻的心情，或者安排自己的生活。"
+            )
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                st.button(
+                    "🎨 去心情星球",
+                    use_container_width=True,
+                    key="recommendation_to_emotion",
+                    on_click=_go_to_emotion_page
+                )
+
+            with col2:
+
+                st.button(
+                    "🏡 去生活星球",
+                    use_container_width=True,
+                    key="recommendation_to_schedule",
+                    on_click=_go_to_schedule_page
+                )

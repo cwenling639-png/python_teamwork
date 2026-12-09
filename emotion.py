@@ -364,6 +364,13 @@ def _history(notebook):
                 st.error('删除没有成功，记录仍保留。请稍后重试。')
 
 
+def _go_to_game():
+    """心情记录后跳到兴趣探索：page 是侧边栏 radio 的 widget key，
+    只能在 on_click 回调里赋值（回调先于控件创建执行）。"""
+    st.session_state["emotion_cross_module_guidance"] = False
+    st.session_state["page"] = "兴趣探索"
+
+
 def show_emotion():
     """情境选择、心情天气、需求表达和本机持久记录。"""
     st.html('<style>' + (Path(__file__).with_name('emotion_style.css')).read_text(encoding='utf-8') + '</style>')
@@ -467,12 +474,42 @@ def show_emotion():
                             emotion=mood or '', weather=WEATHER.get(mood, ('',))[0], intensity=intensity or '',
                             scenario=scenario, needs='、'.join(needs), note=note, sentence=sentence))
                         state['saved'] = True
+                        # 保存成功后，开启跨模块引导
+                        st.session_state["emotion_cross_module_guidance"] = True
                         st.rerun()
                     except (OSError, sqlite3.Error, ValueError):
                         st.error('这次还没有保存成功。你说的话仍在这里，可以再试一次。')
                 reset.button('记录新的心情', key='emotion_new_button', on_click=_new_expression, width='stretch')
                 if state['saved']:
                     st.success('已记在本机记录本里。刷新后，也能在“心情足迹”找到。')
+                    # ========================================================
+                    # 心情记录完成后的跨模块引导
+                    # ========================================================
+                    if st.session_state.get("emotion_cross_module_guidance", False):
+                        with st.container(border=True):
+                            st.markdown("### 要不要去其他星球看看？")
+                            st.write(
+                                "心情已经记录下来啦。"
+                                "如果还想放松一下，可以去兴趣探索，"
+                                "玩一玩喜欢的小游戏。"
+                            )
+                            col1, col2 = st.columns(2)
+                            with col1:
+                                if st.button(
+                                    "留在心情星球",
+                                    use_container_width=True,
+                                    key="emotion_stay_here"
+                                ):
+                                    st.session_state["emotion_cross_module_guidance"] = False
+                                    st.rerun()
+                            with col2:
+                                st.button(
+                                    "去兴趣探索看看",
+                                    type="primary",
+                                    use_container_width=True,
+                                    key="emotion_to_game",
+                                    on_click=_go_to_game
+                                )
             else:
                 st.info('选一个感受、一个需要，或者写一句话，表达卡就会出现在这里。')
 
