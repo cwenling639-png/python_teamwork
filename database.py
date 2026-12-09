@@ -177,3 +177,49 @@ def add_simulation_record(user_id, persona, payload):
     return client.table("simulation_records").insert({
         "user_id": user_id, "persona": persona, "payload_json": payload,
     }).execute()
+
+
+# ========== 心情记录 / 游戏记录镜像接口 ==========
+def upsert_emotion_record(record):
+    """心情记录镜像：用本地记录 id 作主键，重复保存不会产生重复行。"""
+    client = _client()
+    if client is None:
+        return None
+    data = {
+        "id": record.get("id"),
+        "notebook": record.get("notebook", ""),
+        "created_at": record.get("created_at"),
+        "emotion": record.get("emotion", ""),
+        "weather": record.get("weather", ""),
+        "intensity": record.get("intensity", ""),
+        "scenario": record.get("scenario", ""),
+        "needs": record.get("needs", ""),
+        "note": record.get("note", ""),
+        "sentence": record.get("sentence", ""),
+        "user_id": record.get("user_id", ""),
+    }
+    return client.table("emotion_records").upsert(data).execute()
+
+
+def upsert_game_record(record):
+    """游戏记录镜像：用本地记录 id 作主键，重复保存不会产生重复行。"""
+    client = _client()
+    if client is None:
+        return None
+    data = {
+        "id": record.get("id"),
+        "player_id": record.get("player_id", ""),
+        "game": record.get("game", ""),
+        "difficulty": record.get("difficulty", ""),
+        "status": record.get("status", ""),
+        "started_at": record.get("started_at"),
+        "updated_at": record.get("updated_at"),
+        "duration_seconds": record.get("duration_seconds", 0),
+        "moves": record.get("moves", 0),
+        "mistakes": record.get("mistakes", 0),
+        "hints": record.get("hints", 0),
+        "assisted_steps": record.get("assisted_steps", 0),
+        "details_json": record.get("details_json", "{}"),
+        "user_id": record.get("user_id", ""),
+    }
+    return client.table("game_records").upsert(data).execute()
