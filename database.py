@@ -1,61 +1,179 @@
 import os
-from dotenv import load_dotenv
-from supabase import create_client, Client
 
-load_dotenv()
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
-
-# 测试阶段默认用户；以后接入登录后替换为真实用户 ID。
+# 测试阶段默认用户；登录功能接入后使用真实用户 ID。
 DEFAULT_USER = os.getenv("APP_USER_ID", "local_test_user")
 
+_supabase = None
+_checked = False
+
+
+def _client():
+    global _supabase, _checked
+    if _checked:
+        return _supabase
+    _checked = True
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return None
+    try:
+        from supabase import create_client
+        _supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+    except Exception:
+        _supabase = None
+    return _supabase
+
+
+def is_configured():
+    return _client() is not None
+
+
+# ========== 用户资料接口 ==========
+def upsert_user_profile(user):
+    """注册、登录、修改资料时同步；密码哈希只保存在本地，不上传云端。"""
+    client = _client()
+    if client is None:
+        return None
+    data = {
+        "id": user["id"], "username": user["username"], "nickname": user["nickname"],
+        "gender": user["gender"], "age": user.get("age"), "interests": user.get("interests", []),
+        "self_intro": user.get("self_intro", ""), "avatar": user.get("avatar", "🌟"),
+        "updated_at": user.get("updated_at") or user.get("created_at"),
+    }
+    return client.table("users").upsert(data).execute()
+
+
+def get_user_profile(user_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("users").select("*").eq("id", user_id).execute()
+
+
+def save_user_state(user_id, key, value):
+    """任意可填写内容的通用云端镜像。"""
+    client = _client()
+    if client is None:
+        return None
+    data = {"user_id": user_id, "key": key, "value_json": value}
+    return client.table("user_state").upsert(data).execute()
+
+
+def load_user_state(user_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("user_state").select("*").eq("user_id", user_id).execute()
+
+
 # ========== 心情记录接口 ==========
-def add_mood_record(user_id: str, mood: str, note: str = ""):
-    data = {"user_id": user_id, "mood": mood, "note": note}
-    return supabase.table("mood_records").insert(data).execute()
+def add_mood_record(user_id, mood, note=""):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("mood_records").insert({"user_id": user_id, "mood": mood, "note": note}).execute()
 
-def get_mood_by_user(user_id: str):
-    return supabase.table("mood_records").select("*").eq("user_id", user_id).order("created_at", desc=True).execute()
 
-def delete_mood_record(record_id: int):
-    return supabase.table("mood_records").delete().eq("id", record_id).execute()
+def get_mood_by_user(user_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("mood_records").select("*").eq("user_id", user_id).order("created_at", desc=True).execute()
+
+
+def delete_mood_record(record_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("mood_records").delete().eq("id", record_id).execute()
+
 
 # ========== 日程/生活任务接口 ==========
-def add_life_task(user_id: str, task_name: str, task_date, start_time, end_time, remark: str = "", status: str = "未完成"):
+def add_life_task(user_id, task_name, task_date, start_time, end_time, remark="", status="未完成"):
+    client = _client()
+    if client is None:
+        return None
     data = {
-        "user_id": user_id,
-        "task_name": task_name,
-        "task_date": task_date,
-        "start_time": start_time,
-        "end_time": end_time,
-        "remark": remark,
-        
+        "user_id": user_id, "task_name": task_name, "task_date": task_date,
+        "start_time": start_time, "end_time": end_time, "remark": remark, "status": status,
     }
-    return supabase.table("life_tasks").insert(data).execute()
+    return client.table("life_tasks").insert(data).execute()
 
-def get_task_by_user(user_id: str):
-    return supabase.table("life_tasks").select("*").eq("user_id", user_id).order("task_date", desc=True).execute()
 
-def update_task_status(task_id: int, new_status: str):
-    return supabase.table("life_tasks").update({"status": new_status}).eq("id", task_id).execute()
+def get_task_by_user(user_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("life_tasks").select("*").eq("user_id", user_id).order("task_date", desc=True).execute()
 
-def delete_task(task_id: int):
-    return supabase.table("life_tasks").delete().eq("id", task_id).execute()
+
+def update_task_status(task_id, new_status):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("life_tasks").update({"status": new_status}).eq("id", task_id).execute()
+
+
+def delete_task(task_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("life_tasks").delete().eq("id", task_id).execute()
+
 
 # ========== 习惯打卡接口 ==========
-def add_habit_checkin(user_id: str, habit_name: str, checkin_date, remark: str = ""):
-    data = {
-        "user_id": user_id,
-        "habit_name": habit_name,
-        "checkin_date": checkin_date,
-        "remark": remark
-    }
-    return supabase.table("habit_checkins").insert(data).execute()
+def add_habit_checkin(user_id, habit_name, checkin_date, remark=""):
+    client = _client()
+    if client is None:
+        return None
+    data = {"user_id": user_id, "habit_name": habit_name,
+            "checkin_date": checkin_date, "remark": remark}
+    return client.table("habit_checkins").insert(data).execute()
 
-def get_checkin_by_user(user_id: str):
-    return supabase.table("habit_checkins").select("*").eq("user_id", user_id).order("checkin_date", desc=True).execute()
 
-def delete_checkin(checkin_id: int):
-    return supabase.table("habit_checkins").delete().eq("id", checkin_id).execute()
+def get_checkin_by_user(user_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("habit_checkins").select("*").eq("user_id", user_id).order("checkin_date", desc=True).execute()
+
+
+def delete_checkin(checkin_id):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("habit_checkins").delete().eq("id", checkin_id).execute()
+
+
+# ========== 其他可填写内容 ==========
+def add_life_change(user_id, day, text):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("life_changes").insert({"user_id": user_id, "day": day, "text": text}).execute()
+
+
+def add_scene_activity(user_id, scene, title, icon, steps, is_custom=True):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("scene_activities").insert({
+        "user_id": user_id, "scene": scene, "title": title,
+        "icon": icon, "steps_json": steps, "is_custom": is_custom,
+    }).execute()
+
+
+def add_simulation_record(user_id, persona, payload):
+    client = _client()
+    if client is None:
+        return None
+    return client.table("simulation_records").insert({
+        "user_id": user_id, "persona": persona, "payload_json": payload,
+    }).execute()
